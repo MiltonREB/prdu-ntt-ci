@@ -148,6 +148,11 @@ class UnifiedEngineTests(unittest.TestCase):
             ctypes.POINTER(ctypes.c_int),
         )
         with UnifiedNTTEngine(requested_threads=1) as engine:
+            # This test exercises the ctypes transport, whose per-call
+            # output_length must not be shared between nested calls. When the
+            # native fast path is built it keeps that state on the C stack, so
+            # force the fallback to test the code that actually owns the risk.
+            engine._fast_correlate = None
             depth = [0]
             nested_sizes = []
 

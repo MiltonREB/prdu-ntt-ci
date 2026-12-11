@@ -8,6 +8,11 @@ from pathlib import Path
 
 import numpy as np
 
+try:  # optional native fast path; absent when the toolchain cannot build it
+    from . import _fast as _fast_module
+except Exception:  # pragma: no cover
+    _fast_module = None
+
 _MAX_LENGTH = 1 << 22
 _MAX_TABLE_BYTES = 128 * 1024 * 1024
 _MODES = {"auto": 0, "single": 1, "resident": 2, "workspace": 3}
@@ -139,6 +144,13 @@ class UnifiedNTTEngine:
         if status:
             raise self._error(status)
         self._lock = threading.RLock()
+        self._fast_correlate = (
+            getattr(_fast_module, "correlate", None) if _fast_module else None
+        )
+        self._fast_address = (
+            ctypes.cast(self._library.prdu_engine_correlate, ctypes.c_void_p).value
+            if self._fast_correlate is not None else None
+        )
 
     def _error(self, status, native_status=0):
         raw = self._library.prdu_status_message(status)
@@ -147,10 +159,18 @@ class UnifiedNTTEngine:
 
     def correlate(self, bits, mode="auto"):
         _validate_structure(bits)
-        if type(mode) is not str or mode not in _MODES:
+        mode_code = 0 if mode == "auto" else _MODES.get(mode)
+        if mode_code is None:
             raise ValueError(
                 "mode must be 'auto', 'single', 'resident', or 'workspace'"
             )
+        if self._fast_correlate is not None:
+            with self._lock:
+                if not self._engine:
+                    raise RuntimeError("engine is closed")
+                return self._fast_correlate(
+                    self._fast_address, self._engine.value, bits, mode_code
+                )
         output = np.empty(2 * len(bits) - 1, dtype=np.uint32)
         output_length = ctypes.c_size_t()
         native_status = ctypes.c_int()
