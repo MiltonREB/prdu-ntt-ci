@@ -1,0 +1,272 @@
+name: PRL-06 Unified NTT commercial validation
+on:
+  push:
+    branches: [release/prl06-unified]
+    paths: ['archive/**', 'prl/**', 'sdk/**', '.github/workflows/prl-06.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prl06-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+      OMP_DYNAMIC: 'FALSE'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+      PYTHONPATH: ${{ github.workspace }}/sdk/python
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Initialize evidence directory
+        shell: bash
+        run: mkdir -p prl06-results
+      - name: Recover and verify frozen NTT source
+        id: recover
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '18536f1845058ae29b356fbc6392f6ef08e9ab4c200ea885d121aaf78f40dbc4  archive/prdu-ntt-n094-history.bundle' | sha256sum -c - | tee prl06-results/source-bundle-verification.log
+          git bundle verify archive/prdu-ntt-n094-history.bundle 2>&1 | tee -a prl06-results/source-bundle-verification.log
+          git clone -c core.autocrlf=false -b ci/replay-all-ntt archive/prdu-ntt-n094-history.bundle ntt-source 2>&1 | tee -a prl06-results/source-bundle-verification.log
+          test "$(git -C ntt-source rev-parse HEAD)" = 02f54e6bb4aa5805b11120a7052f0130fc25af27
+          (cd ntt-source && sha256sum -c SHA256SUMS.txt) 2>&1 | tee -a prl06-results/source-bundle-verification.log
+          echo "PRL06_SOURCE_REVISION=$(git -C ntt-source rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+          python -m pip install --require-hashes -r sdk/python/requirements-api.txt
+          python -m pip install setuptools==80.9.0 wheel==0.45.1
+          api_token="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          echo "::add-mask::$api_token"
+          echo "PRDU_NTT_API_TOKEN=$api_token" >> "$GITHUB_ENV"
+      - name: Install audit-only FFTW development library
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update 2>&1 | tee prl06-results/fftw-dependency-install.log
+          sudo apt-get install --yes --no-install-recommends libfftw3-dev 2>&1 | tee -a prl06-results/fftw-dependency-install.log
+      - if: runner.os == 'Windows'
+        id: msys
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gcc-libs mingw-w64-ucrt-x86_64-fftw
+      - name: Configure Windows UCRT64 compiler and runtime
+        if: runner.os == 'Windows'
+        id: toolchain
+        shell: pwsh
+        env:
+          MSYS_LOCATION: ${{ steps.msys.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS_LOCATION 'ucrt64\bin'
+          "NTT_FFTW_BIN=$bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CXX=$bin\g++.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CC=$bin\gcc.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "OBJDUMP=$bin\objdump.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build native SDK twice and verify reproducibility
+        id: reproducibility
+        if: always() && steps.recover.outcome == 'success' && (runner.os != 'Windows' || steps.toolchain.outcome == 'success')
+        shell: bash
+        run: |
+          set -euo pipefail
+          python sdk/build.py --source ntt-source --destination sdk/repro-native 2>&1 | tee prl06-results/native-build-repro.log
+          python sdk/build.py --source ntt-source --destination sdk/python/prdu_ntt/_native 2>&1 | tee prl06-results/native-build-package.log
+          python sdk/verify_reproducibility.py --left sdk/repro-native --right sdk/python/prdu_ntt/_native --out prl06-results/native-reproducibility.json 2>&1 | tee prl06-results/native-reproducibility.log
+      - name: PRL-05.3 workspace ownership, reuse, release, and ABI contracts
+        id: workspace_contracts
+        if: always() && steps.reproducibility.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python prl/test_workspace053.py --source ntt-source --router sdk/python/prdu_ntt/_native/thread_router.exe --out prl06-results/workspace-contracts 2>&1 | tee prl06-results/workspace-contracts.log
+      - name: Python API, lifecycle, and report tests
+        id: unit_tests
+        if: always() && steps.reproducibility.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s sdk/tests -v 2>&1 | tee prl06-results/report-tests.log
+          python -m unittest discover -s sdk/python/tests -v 2>&1 | tee prl06-results/python-tests.log
+          python -c 'import json,os,pathlib,platform; p=pathlib.Path("prl06-results/unit-tests-result.json"); p.write_text(json.dumps({"schema":"prl06-unit-tests-v1","status":"PASS","repository_commit":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],"platform_name":platform.system()},indent=2)+"\n",encoding="utf-8")'
+      - name: Frozen-source exactness campaign
+        id: exactness
+        if: always() && steps.reproducibility.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python sdk/python/scripts/validate_exactness.py --source ntt-source --out prl06-results/exactness 2>&1 | tee prl06-results/exactness.log
+      - name: Train frozen automatic selector
+        id: calibration
+        if: always() && steps.reproducibility.outcome == 'success' && steps.exactness.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python sdk/python/scripts/calibrate.py --source ntt-source --native sdk/python/prdu_ntt/_native --out prl06-results/calibration 2>&1 | tee prl06-results/calibration.log
+      - name: Build audit-only FFTW comparator
+        id: fftw_build
+        if: always() && steps.calibration.outcome == 'success' && (runner.os != 'Windows' || steps.toolchain.outcome == 'success')
+        shell: bash
+        run: |
+          set -euo pipefail
+          python sdk/python/scripts/build_fftw_reference.py --source ntt-source --out prl06-results/fftw-build.json 2>&1 | tee prl06-results/fftw-build.log
+      - name: Run held-out performance campaign
+        id: holdout
+        if: always() && steps.calibration.outcome == 'success' && steps.fftw_build.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python sdk/python/scripts/benchmark_expanded.py --source ntt-source --native sdk/python/prdu_ntt/_native --calibration prl06-results/calibration/calibration.json --out prl06-results/holdout 2>&1 | tee prl06-results/holdout.log
+      - name: Independently audit performance evidence
+        id: performance_audit
+        if: always() && (steps.holdout.outcome == 'success' || steps.holdout.outcome == 'failure')
+        shell: bash
+        run: |
+          set -euo pipefail
+          python sdk/python/scripts/audit_expanded.py --calibration prl06-results/calibration/calibration.json --holdout prl06-results/holdout --native sdk/python/prdu_ntt/_native --out prl06-results/performance 2>&1 | tee prl06-results/performance-audit.log
+      - name: Run new preregistered independent holdout
+        id: independent_holdout
+        if: always() && steps.calibration.outcome == 'success' && steps.fftw_build.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python sdk/python/scripts/independent_holdout.py benchmark --source ntt-source --native sdk/python/prdu_ntt/_native --calibration prl06-results/calibration/calibration.json --holdout prl06-results/independent-holdout 2>&1 | tee prl06-results/independent-holdout.log
+      - name: Audit new independent holdout
+        id: independent_audit
+        if: always() && (steps.independent_holdout.outcome == 'success' || steps.independent_holdout.outcome == 'failure')
+        shell: bash
+        run: |
+          set -euo pipefail
+          python sdk/python/scripts/independent_holdout.py audit --native sdk/python/prdu_ntt/_native --calibration prl06-results/calibration/calibration.json --holdout prl06-results/independent-holdout --out prl06-results/independent-performance 2>&1 | tee prl06-results/independent-performance-audit.log
+      - name: Build reproducible wheel and install into a clean environment
+        id: wheel_install
+        if: always() && steps.reproducibility.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p sdk/python/dist-repro sdk/python/dist
+          python -m pip wheel --no-deps --no-build-isolation sdk/python --wheel-dir sdk/python/dist-repro 2>&1 | tee prl06-results/wheel-build-repro.log
+          python -m pip wheel --no-deps --no-build-isolation sdk/python --wheel-dir sdk/python/dist 2>&1 | tee prl06-results/wheel-build-package.log
+          python sdk/verify_reproducibility.py --left sdk/python/dist-repro --right sdk/python/dist --out prl06-results/wheel-reproducibility.json 2>&1 | tee prl06-results/wheel-reproducibility.log
+          python sdk/package_cpp_sdk.py --repo . --native sdk/python/prdu_ntt/_native --out sdk/python/dist --platform "${RUNNER_OS}" 2>&1 | tee prl06-results/cpp-sdk-package.log
+          python -m venv sdk/python/consumer-venv
+          if [[ "$RUNNER_OS" == "Windows" ]]; then consumer_python="sdk/python/consumer-venv/Scripts/python.exe"; else consumer_python="sdk/python/consumer-venv/bin/python"; fi
+          wheel="$(python -c 'from pathlib import Path; files=sorted(Path("sdk/python/dist").glob("*.whl")); assert len(files)==1, files; print(files[0])')"
+          test -n "$wheel"
+          env -u PYTHONPATH "$consumer_python" -m pip install --require-hashes --no-cache-dir -r sdk/python/requirements-api.txt 2>&1 | tee prl06-results/consumer-dependencies.log
+          env -u PYTHONPATH "$consumer_python" -m pip install --no-deps --no-cache-dir "$wheel" 2>&1 | tee prl06-results/consumer-install.log
+          env -u PYTHONPATH "$consumer_python" -c 'import numpy as np; from prdu_ntt import UnifiedNTTEngine; e=UnifiedNTTEngine(requested_threads=1); y=e.correlate(bytes([0,1])); assert np.array_equal(y,np.array([0,0,1],dtype=np.uint32)); e.close(); print("clean wheel install PASS")' 2>&1 | tee prl06-results/consumer-smoke.log
+          python -c 'import json,os,pathlib,platform; p=pathlib.Path("prl06-results/wheel-install-result.json"); p.write_text(json.dumps({"schema":"prl06-wheel-install-v1","status":"PASS","repository_commit":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],"platform_name":platform.system()},indent=2)+"\n",encoding="utf-8")'
+      - name: Build and exercise private Docker image
+        id: docker_api
+        if: always() && runner.os == 'Linux' && steps.wheel_install.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p prl06-results/docker
+          image="prdu-ntt-unified:prl06-${GITHUB_RUN_ID}"
+          container="prl06-${GITHUB_RUN_ID}"
+          docker build --pull --file sdk/python/Dockerfile --tag "$image" . 2>&1 | tee prl06-results/docker/docker-build.log
+          cleanup() {
+            docker inspect --format '{{json .State}}' "$container" > prl06-results/docker/container-state.json 2>&1 || true
+            docker logs "$container" > prl06-results/docker/container.log 2>&1 || true
+            docker stop "$container" >/dev/null 2>&1 || true
+            docker rm "$container" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker run --detach --memory=1g --cpus=2 --publish 127.0.0.1:8000:8000 --env "PRDU_NTT_API_TOKEN=$PRDU_NTT_API_TOKEN" --name "$container" "$image" > prl06-results/docker/container-id.txt
+          curl --fail --silent --show-error --retry 45 --retry-all-errors --retry-delay 2 http://127.0.0.1:8000/healthz 2>&1 | tee prl06-results/docker/health.log
+          PRL06_DOCKER_CONTAINER="$container" python sdk/python/scripts/test_docker_api.py --out prl06-results/docker/api-result.json 2>&1 | tee prl06-results/docker/api-test.log
+          docker save --output sdk/python/dist/prdu-ntt-unified-docker-linux.tar "$image"
+      - name: Create checksummed distribution manifest
+        id: distribution_manifest
+        if: always() && steps.wheel_install.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python sdk/create_distribution_manifest.py --repo . --native sdk/python/prdu_ntt/_native --wheel-dir sdk/python/dist --container sdk/python/dist/prdu-ntt-unified-docker-linux.tar --out prl06-results/distribution-manifest.json 2>&1 | tee prl06-results/distribution-manifest.log
+      - name: Check documentation
+        id: docs
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p prl06-results
+          python sdk/check_docs.py --out prl06-results/documentation-check.json
+      - name: Create platform evidence summary
+        id: platform_report
+        if: always()
+        shell: bash
+        env:
+          NATIVE_RESULT: ${{ steps.reproducibility.outcome }}
+          UNIT_RESULT: ${{ steps.unit_tests.outcome }}
+          WORKSPACE_RESULT: ${{ steps.workspace_contracts.outcome }}
+          EXACTNESS_RESULT: ${{ steps.exactness.outcome }}
+          CALIBRATION_RESULT: ${{ steps.calibration.outcome }}
+          FFTW_RESULT: ${{ steps.fftw_build.outcome }}
+          HOLDOUT_RESULT: ${{ steps.holdout.outcome }}
+          AUDIT_RESULT: ${{ steps.performance_audit.outcome }}
+          INDEPENDENT_HOLDOUT_RESULT: ${{ steps.independent_holdout.outcome }}
+          INDEPENDENT_AUDIT_RESULT: ${{ steps.independent_audit.outcome }}
+          WHEEL_RESULT: ${{ steps.wheel_install.outcome }}
+          DOCKER_RESULT: ${{ steps.docker_api.outcome }}
+          MANIFEST_RESULT: ${{ steps.distribution_manifest.outcome }}
+          DOCS_RESULT: ${{ steps.docs.outcome }}
+        run: |
+          mkdir -p prl06-results
+          if [[ -f sdk/python/prdu_ntt/_native/build-manifest.json ]]; then cp sdk/python/prdu_ntt/_native/build-manifest.json prl06-results/native-build-manifest.json; fi
+          python sdk/create_platform_report.py --platform "${RUNNER_OS}" --results prl06-results --out prl06-results/platform-result.json
+      - name: Preserve raw and negative evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: prl06-audit-${{ runner.os }}
+          path: |
+            prl06-results/
+            sdk/python/dist/
+            sdk/python/prdu_ntt/_native/
+            sdk/native/include/prdu_ntt.h
+            sdk/native/prdu_ntt.cpp
+            sdk/README.md
+            sdk/python/README.md
+          if-no-files-found: warn
+          retention-days: 90
+  report:
+    if: always()
+    needs: [validate]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        continue-on-error: true
+        with:
+          pattern: prl06-audit-*
+          path: prl06-download
+      - name: Generate technical report and commercial gate matrix
+        if: always()
+        run: python sdk/create_prl06_report.py --evidence prl06-download --out prl06-final-report --run-id "$GITHUB_RUN_ID" --commit "$GITHUB_SHA" --ref "$GITHUB_REF_NAME"
+      - name: Preserve combined release report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: prl06-final-report
+          path: prl06-final-report/
+          if-no-files-found: warn
+          retention-days: 90

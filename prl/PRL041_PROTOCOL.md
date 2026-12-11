@@ -1,0 +1,3 @@
+# PRL-04.1
+PRL-04 baseline: Linux 10/10 contracts, 35/35 paired rows, original performance FAIL (4096 resident ratio 1.11656). Windows failed before compilation because libgomp-1.dll was absent at the expected location.
+One-lock cached dispatch, no changes to historical native kernels, retained-table accounting or validation. Reuse the original 10 contracts and 35 rows (same seeds and original <=1.10 per-mode gate). Separately measure old vs new facade on the same runner, 11 fresh seeds per size, exactness checked against N05. The new direct A/B gate is ratio <=1.10 at each size; report percentage reduction separately. Preserve artifacts on failure. Explicit UCRT GCC runtime and FFTW dependencies on Windows. No claim of speedup before results.

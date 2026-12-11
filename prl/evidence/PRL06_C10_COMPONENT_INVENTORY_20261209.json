@@ -1,0 +1,327 @@
+{
+  "schema": "prl06-c10-component-inventory-v1",
+  "record_id": "PRL06-C10-COMPONENT-INVENTORY-2026-12-09",
+  "created_date": "2026-12-09",
+  "overall_status": "BLOCKED",
+  "purpose": "Evidence inventory only; not a legal opinion, approved SBOM, or license compatibility decision.",
+  "owner_restriction": {
+    "prior_voluntary_commercial_prohibition": "REVOKED",
+    "authorization_scope": "Rights asserted by the user; no third-party rights granted.",
+    "public_source_release": "Not authorized by this record."
+  },
+  "frozen_source": {
+    "bundle_path": "archive/prdu-ntt-n094-history.bundle",
+    "bundle_sha256": "18536f1845058ae29b356fbc6392f6ef08e9ab4c200ea885d121aaf78f40dbc4",
+    "bundle_integrity": "PASS",
+    "source_revision": "02f54e6bb4aa5805b11120a7052f0130fc25af27",
+    "source_provenance_path": "PROVENANCE.json",
+    "provenance_source_repository": "MiltonREB/prdu-d-v2",
+    "provenance_source_commit": "7fcfd478b4a23245939f9d13a0fd04c3e0aa7787",
+    "upstream_commit_author": "MiltonREB <miltoneb@gmail.com>",
+    "upstream_readme_author_claim": "Milton Escobar",
+    "provenance_blob_matches_upstream_tree": {
+      "orchestrator_lab/overlap_ntt.cpp": "22d582be5d1200c498bd22bf99eaac8b91afc304",
+      "orchestrator_lab/overlap_ntt.py": "afff3631bc634dda4f4513f3cfe09e78c82c3229",
+      "orchestrator_lab/O03_NTT_EVIDENCE.json": "df4379d6973cc151ee1a2e02f46f9d186e5e502f",
+      "orchestrator_lab/O05_OVERLAP_BUDGET_EVIDENCE.json": "f96d3e8b7e78c22cd8862eacb68c3ec15663a3f9"
+    },
+    "license_named_files_in_frozen_and_cited_upstream_tree": [],
+    "chain_of_title_status": "BLOCKED",
+    "notes": [
+      "The upstream author metadata and README corroborate attribution for the cited snapshot only.",
+      "The cited upstream tree and frozen bundle contain no LICENSE, LICENCE, COPYING, NOTICE, AUTHORS, or COPYRIGHT file.",
+      "The historical publication_authorized=false provenance value is retained as a historical fact and is not treated as an active owner prohibition."
+    ]
+  },
+  "python_wheel_inventory": {
+    "lockfile": "sdk/python/requirements-api.txt",
+    "downloaded_with_require_hashes": true,
+    "platforms_checked": [
+      "CPython 3.13 x86-64 Windows",
+      "CPython 3.13 x86-64 Linux manylinux"
+    ],
+    "all_downloaded_wheel_hashes_match_lockfile": true,
+    "license_review_status": "PENDING",
+    "packages": [
+      {
+        "name": "annotated-doc",
+        "version": "0.0.4",
+        "license_expression": "MIT",
+        "windows_wheel_sha256": "571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320",
+        "linux_wheel_sha256": "571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320",
+        "embedded_license_files": [
+          "annotated_doc-0.0.4.dist-info/licenses/LICENSE"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "annotated-types",
+        "version": "0.7.0",
+        "license_expression": null,
+        "windows_wheel_sha256": "1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53",
+        "linux_wheel_sha256": "1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53",
+        "embedded_license_files": [
+          "annotated_types-0.7.0.dist-info/licenses/LICENSE"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "anyio",
+        "version": "4.9.0",
+        "license_expression": "MIT",
+        "windows_wheel_sha256": "9f76d541cad6e36af7beb62e978876f3b41e3e04f2c1fbf0884604c0a9c4d93c",
+        "linux_wheel_sha256": "9f76d541cad6e36af7beb62e978876f3b41e3e04f2c1fbf0884604c0a9c4d93c",
+        "embedded_license_files": [
+          "anyio-4.9.0.dist-info/LICENSE"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "certifi",
+        "version": "2025.6.15",
+        "license_expression": "MPL-2.0",
+        "windows_wheel_sha256": "2e0c7ce7cb5d8f8634ca55d2ba7e6ec2689a2fd6537d8dec1296a477a4910057",
+        "linux_wheel_sha256": "2e0c7ce7cb5d8f8634ca55d2ba7e6ec2689a2fd6537d8dec1296a477a4910057",
+        "embedded_license_files": [
+          "certifi-2025.6.15.dist-info/licenses/LICENSE"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "click",
+        "version": "8.2.1",
+        "license_expression": "BSD-3-Clause",
+        "windows_wheel_sha256": "61a3265b914e850b85317d0b3109c7f8cd35a670f963866005d6ef1d5175a12b",
+        "linux_wheel_sha256": "61a3265b914e850b85317d0b3109c7f8cd35a670f963866005d6ef1d5175a12b",
+        "embedded_license_files": [
+          "click-8.2.1.dist-info/licenses/LICENSE.txt"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "colorama",
+        "version": "0.4.6",
+        "license_expression": null,
+        "windows_wheel_sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
+        "linux_wheel_sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
+        "embedded_license_files": [
+          "colorama-0.4.6.dist-info/licenses/LICENSE.txt"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "fastapi",
+        "version": "0.115.14",
+        "license_expression": null,
+        "windows_wheel_sha256": "6c0c8bf9420bd58f565e585036d971872472b4f7d3f6c73b698e10cffdefb3ca",
+        "linux_wheel_sha256": "6c0c8bf9420bd58f565e585036d971872472b4f7d3f6c73b698e10cffdefb3ca",
+        "embedded_license_files": [
+          "fastapi-0.115.14.dist-info/licenses/LICENSE"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "h11",
+        "version": "0.16.0",
+        "license_expression": "MIT",
+        "windows_wheel_sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+        "linux_wheel_sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+        "embedded_license_files": [
+          "h11-0.16.0.dist-info/licenses/LICENSE.txt"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "httpcore",
+        "version": "1.0.9",
+        "license_expression": "BSD-3-Clause",
+        "windows_wheel_sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+        "linux_wheel_sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+        "embedded_license_files": [
+          "httpcore-1.0.9.dist-info/licenses/LICENSE.md"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "httpx",
+        "version": "0.28.1",
+        "license_expression": "BSD-3-Clause",
+        "windows_wheel_sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+        "linux_wheel_sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+        "embedded_license_files": [
+          "httpx-0.28.1.dist-info/licenses/LICENSE.md"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "idna",
+        "version": "3.10",
+        "license_expression": null,
+        "windows_wheel_sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3",
+        "linux_wheel_sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3",
+        "embedded_license_files": [
+          "idna-3.10.dist-info/LICENSE.md"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "numpy",
+        "version": "2.3.5",
+        "license_expression": null,
+        "windows_wheel_sha256": "00dc4e846108a382c5869e77c6ed514394bdeb3403461d25a829711041217d5b",
+        "linux_wheel_sha256": "11e06aa0af8c0f05104d56450d6093ee639e15f24ecf62d417329d06e522e017",
+        "embedded_license_files": [
+          "numpy-2.3.5.dist-info/LICENSE.txt"
+        ],
+        "bundled_components_declared_in_wheel_notice": [
+          {
+            "name": "OpenBLAS",
+            "license": "BSD-3-Clause"
+          },
+          {
+            "name": "LAPACK",
+            "license": "BSD-3-Clause-Open-MPI"
+          },
+          {
+            "name": "GCC Runtime Library",
+            "license": "GPL-3.0-or-later WITH GCC-exception-3.1"
+          }
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "pydantic",
+        "version": "2.11.7",
+        "license_expression": "MIT",
+        "windows_wheel_sha256": "dde5df002701f6de26248661f6835bbe296a47bf73990135c7d07ce741b9623b",
+        "linux_wheel_sha256": "dde5df002701f6de26248661f6835bbe296a47bf73990135c7d07ce741b9623b",
+        "embedded_license_files": [
+          "pydantic-2.11.7.dist-info/licenses/LICENSE"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "pydantic-core",
+        "version": "2.33.2",
+        "license_expression": "MIT",
+        "windows_wheel_sha256": "c083a3bdd5a93dfe480f1125926afcdbf2917ae714bdb80b36d34318b2bec5d9",
+        "linux_wheel_sha256": "9fdac5d6ffa1b5a83bca06ffe7583f5576555e6c8b3a91fbd25ea7780f825f7d",
+        "embedded_license_files": [
+          "pydantic_core-2.33.2.dist-info/licenses/LICENSE"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "sniffio",
+        "version": "1.3.1",
+        "license_expression": "MIT OR Apache-2.0",
+        "windows_wheel_sha256": "2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2",
+        "linux_wheel_sha256": "2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2",
+        "embedded_license_files": [
+          "sniffio-1.3.1.dist-info/LICENSE"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "starlette",
+        "version": "0.46.2",
+        "license_expression": "BSD-3-Clause",
+        "windows_wheel_sha256": "595633ce89f8ffa71a015caed34a5b2dc1c0cdb3f0f1fbd1e69339cf2abeec35",
+        "linux_wheel_sha256": "595633ce89f8ffa71a015caed34a5b2dc1c0cdb3f0f1fbd1e69339cf2abeec35",
+        "embedded_license_files": [
+          "starlette-0.46.2.dist-info/licenses/LICENSE.md"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "typing-extensions",
+        "version": "4.14.0",
+        "license_expression": "PSF-2.0",
+        "windows_wheel_sha256": "a1514509136dd0b477638fc68d6a91497af5076466ad0fa6c338e44e359944af",
+        "linux_wheel_sha256": "a1514509136dd0b477638fc68d6a91497af5076466ad0fa6c338e44e359944af",
+        "embedded_license_files": [
+          "typing_extensions-4.14.0.dist-info/licenses/LICENSE"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "typing-inspection",
+        "version": "0.4.1",
+        "license_expression": "MIT",
+        "windows_wheel_sha256": "389055682238f53b04f7badcb49b989835495a96700ced5dab2d8feae4b26f51",
+        "linux_wheel_sha256": "389055682238f53b04f7badcb49b989835495a96700ced5dab2d8feae4b26f51",
+        "embedded_license_files": [
+          "typing_inspection-0.4.1.dist-info/licenses/LICENSE"
+        ],
+        "status": "PENDING"
+      },
+      {
+        "name": "uvicorn",
+        "version": "0.34.3",
+        "license_expression": "BSD-3-Clause",
+        "windows_wheel_sha256": "16246631db62bdfbf069b0645177d6e8a77ba950cfedbfd093acef9444e4d885",
+        "linux_wheel_sha256": "16246631db62bdfbf069b0645177d6e8a77ba950cfedbfd093acef9444e4d885",
+        "embedded_license_files": [
+          "uvicorn-0.34.3.dist-info/licenses/LICENSE.md"
+        ],
+        "status": "PENDING"
+      }
+    ]
+  },
+  "unresolved_shipped_components": [
+    {
+      "component": "Frozen NTT source and derived native libraries",
+      "state": "BLOCKED",
+      "reason": "No component license or complete contributor/assignment record is present."
+    },
+    {
+      "component": "GCC/G++ and OpenMP runtime",
+      "state": "BLOCKED",
+      "reason": "libgomp/libgomp-1.dll are copied into artifacts; exact toolchain package versions and complete notices are not frozen in the workflow evidence."
+    },
+    {
+      "component": "Docker base image and Debian packages",
+      "state": "BLOCKED",
+      "reason": "Base digest is pinned but no image SBOM/package notice inventory or review sign-off was found."
+    },
+    {
+      "component": "setuptools==80.9.0 and wheel==0.45.1 build tools",
+      "state": "PENDING",
+      "reason": "Pinned in CI but absent from the runtime hash lock; their build-chain notices and provenance are not in the distribution SBOM."
+    },
+    {
+      "component": "Third-party compliance review",
+      "state": "BLOCKED",
+      "reason": "No signed reviewer approval of the complete component inventory, notices, and redistribution obligations is present."
+    }
+  ],
+  "container_image": {
+    "reference": "python:3.13-slim-trixie@sha256:e123d49d13f666b842ae2b925bf30703910481c67c89edc0a6b42e09d2b2168d",
+    "dockerfile": "sdk/python/Dockerfile",
+    "digest_pinned": true,
+    "image_sbom_present": false,
+    "debian_package_license_review": "BLOCKED"
+  },
+  "native_build_toolchain": {
+    "workflow": ".github/workflows/prl-06.yml",
+    "linux_runner": "ubuntu-latest",
+    "windows_msys2_environment": "UCRT64",
+    "windows_packages_requested": [
+      "mingw-w64-ucrt-x86_64-gcc",
+      "mingw-w64-ucrt-x86_64-gcc-libs",
+      "mingw-w64-ucrt-x86_64-fftw"
+    ],
+    "linux_openmp_runtime_copied": "libgomp.so.1",
+    "windows_openmp_runtime_copied": "libgomp-1.dll",
+    "exact_toolchain_package_versions_frozen": false,
+    "runtime_notice_review": "BLOCKED"
+  },
+  "comparison_only_exclusions": [
+    {
+      "component": "FFTW",
+      "state": "EXCLUDED_FROM_PRODUCT",
+      "basis": "Installed only for audit comparator workflows (libfftw3-dev on Linux; mingw-w64-ucrt-x86_64-fftw on Windows); not linked by the product native build procedure."
+    }
+  ],
+  "commercial_release_approved": false
+}

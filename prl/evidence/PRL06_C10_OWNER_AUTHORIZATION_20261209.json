@@ -1,0 +1,21 @@
+{
+  "schema": "prl06-c10-owner-authorization-v1",
+  "record_id": "PRL06-C10-OWNER-AUTHORIZATION-2026-12-09",
+  "received_date": "2026-12-09",
+  "source": "Written user instruction in the project session",
+  "owner_assertion": "Author and rights holder for rights they hold",
+  "effect": {
+    "prior_owner_imposed_commercial_prohibition": "REVOKED",
+    "commercial_exploitation": "AUTHORIZED_WITHIN_RIGHTS_HELD",
+    "third_party_rights": "NOT_GRANTED_OR_AFFECTED",
+    "public_source_publication": "NOT_AUTHORIZED_BY_THIS_RECORD"
+  },
+  "evidence_limits": [
+    "This record documents the instruction but does not independently authenticate identity or chain of title.",
+    "This record is not a third-party license or a component-level license review.",
+    "Historical provenance fields, audit reports, and CI evidence are preserved unchanged."
+  ],
+  "c10_status": "BLOCKED",
+  "c10_blocker": "Independent chain-of-title and third-party license, notice, and redistribution review remains outstanding.",
+  "commercial_release_approved": false
+}
