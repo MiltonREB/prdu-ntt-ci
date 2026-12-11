@@ -272,6 +272,8 @@ jobs:
         with:
           subject-path: 'release/*'
       - name: Verify the attestations independently
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for artifact in release/*; do
@@ -279,6 +281,7 @@ jobs:
           done
           python -c "import json,pathlib; files=sorted(pathlib.Path('release').glob('*.attestation.json')); pathlib.Path('release/slsa-verification.json').write_text(json.dumps({p.name:{'verified':True} for p in files}, indent=2)+chr(10), encoding='utf-8')"
       - name: Preserve SLSA provenance and verification
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: prl06-slsa-provenance
