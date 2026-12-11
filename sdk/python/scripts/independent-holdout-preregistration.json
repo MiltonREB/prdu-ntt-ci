@@ -1,0 +1,13 @@
+{
+  "schema": "prl06-independent-holdout-preregistration-v1",
+  "purpose": "Independent replication of the expanded nine-arm campaign; not a replacement for prior results",
+  "lengths": [4096, 100000, 500000, 4194304],
+  "requested_threads": [1, 2, 4],
+  "training_seeds": [260010, 260011, 260012, 260013, 260014, 260015, 260016, 260017],
+  "holdout_seeds": [480010, 480011, 480012, 480013, 480014, 480015, 480016, 480017, 480018, 480019, 480020, 480021, 480022, 480023, 480024, 480025, 480026, 480027, 480028, 480029, 480030, 480031, 480032, 480033, 480034, 480035, 480036, 480037, 480038, 480039, 480040, 480041, 480042, 480043, 480044, 480045],
+  "previous_expanded_holdout_seeds": [260410, 260411, 260412, 260413, 260414, 260415, 260416, 260417, 260418, 260419, 260420, 260421, 260422, 260423, 260424, 260425, 260426, 260427, 260428, 260429, 260430, 260431, 260432, 260433, 260434, 260435, 260436, 260437, 260438, 260439, 260440, 260441, 260442, 260443, 260444, 260445],
+  "comparators": ["n05", "n089", "n0921", "n093", "prl03", "prl044", "n093_ws", "fftw"],
+  "threshold": 1.10,
+  "policy": "Freeze host calibration before holdout; preserve raw records and every failure",
+  "measurement": "Existing expanded nine-arm protocol, 36 balanced paired observations per configuration"
+}

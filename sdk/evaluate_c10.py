@@ -43,6 +43,7 @@ LINUX_LICENSE_RESOLUTION = (
     "PRL06_CANDIDATE_LINUX_LICENSE_RESOLUTION_20261210_V2.json"
 )
 FROZEN_REVISION = "02f54e6bb4aa5805b11120a7052f0130fc25af27"
+RELEASE_APPROVAL = "prl/evidence/PRL06_RELEASE_APPROVAL_20261211.json"
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 UUID_PATTERN = re.compile(
@@ -982,6 +983,44 @@ def validate_rust_inventory(
     return True
 
 
+
+def validate_release_approval(root, candidate_commit):
+    """La aprobación de release exige decisión del propietario y matriz 12/12."""
+    approval_path = resolve_evidence_file(root, RELEASE_APPROVAL)
+    approval = read_json(approval_path) if approval_path is not None else None
+    if not isinstance(approval, dict):
+        return False
+    if (
+        approval.get("schema") != "prl06-release-approval-v1"
+        or approval.get("owner_decision") != "APPROVED"
+        or approval.get("candidate_commit") != candidate_commit
+        or not isinstance(approval.get("owner"), str)
+        or not approval["owner"].strip()
+    ):
+        return False
+    matrix_record = approval.get("gates_matrix")
+    if not isinstance(matrix_record, dict):
+        return False
+    matrix_path = resolve_evidence_file(root, matrix_record.get("path"))
+    if matrix_path is None or matrix_record.get("sha256") != sha256_file(matrix_path):
+        return False
+    matrix = read_json(matrix_path)
+    if not isinstance(matrix, dict):
+        return False
+    gates = matrix.get("gates")
+    if not isinstance(gates, list) or len(gates) != 12:
+        return False
+    if any(gate.get("status") != "PASS" for gate in gates if isinstance(gate, dict)):
+        return False
+    if any(not isinstance(gate, dict) for gate in gates):
+        return False
+    identity = matrix.get("candidate_identity")
+    if not isinstance(identity, dict):
+        return False
+    if identity.get("candidate_commit") not in (None, candidate_commit):
+        return False
+    return True
+
 def evaluate_c10(root):
     root = Path(root).resolve()
     checks = {
@@ -1061,6 +1100,11 @@ def evaluate_c10(root):
         status = "PASS"
     else:
         status = "BLOCKED"
+    release_approved = (
+        status == "PASS"
+        and len(candidate_commits) == 1
+        and validate_release_approval(root, next(iter(candidate_commits)))
+    )
     diagnostics = {}
     for name, passed in checks.items():
         if passed:
@@ -1231,7 +1275,7 @@ def evaluate_c10(root):
     return {
         "schema": "prl06-c10-evaluation-v4",
         "status": status,
-        "commercial_release_approved": False,
+        "commercial_release_approved": release_approved,
         "independent_human_review_requirement": "WAIVED_BY_OWNER",
         "checks": checks,
         "diagnostics": diagnostics,
