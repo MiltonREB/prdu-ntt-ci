@@ -246,6 +246,46 @@ jobs:
             sdk/python/README.md
           if-no-files-found: warn
           retention-days: 90
+  release:
+    if: always() && needs.validate.result == 'success'
+    needs: [validate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: prl06-audit-*
+          path: dist
+      - name: Collect the release artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          find dist -type f \( -name '*.whl' -o -name 'prdu-ntt-cpp-sdk-*.zip' \) -exec cp {} release/ \;
+          test -n "$(ls -A release)"
+          ls -l release
+      - name: Generate SLSA build provenance
+        id: attest
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+        with:
+          subject-path: 'release/*'
+      - name: Verify the attestations independently
+        run: |
+          set -euo pipefail
+          for artifact in release/*; do
+            gh attestation verify "$artifact" --repo "$GITHUB_REPOSITORY" --format json > "$artifact.attestation.json"
+          done
+          python -c "import json,pathlib; files=sorted(pathlib.Path('release').glob('*.attestation.json')); pathlib.Path('release/slsa-verification.json').write_text(json.dumps({p.name:{'verified':True} for p in files}, indent=2)+chr(10), encoding='utf-8')"
+      - name: Preserve SLSA provenance and verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: prl06-slsa-provenance
+          path: release/
+          if-no-files-found: error
+          retention-days: 90
+
   report:
     if: always()
     needs: [validate]
