@@ -133,7 +133,11 @@ class ExpandedHoldoutTests(unittest.TestCase):
         self.assertEqual(result["status"], "PASS")
         self.assertEqual(result["exhaustive_engine_comparisons_recorded"], 8)
 
-    def test_comparison_validation_is_applied_once_per_call(self):
+    def test_invoke_never_validates_inside_the_timed_region(self):
+        # The input is validated once per seed, outside the timed region. If
+        # invoke() validated again, every direct arm would pay a full Python
+        # scan while the candidate delegates it to the C engine, and the paired
+        # ratio would be biased by 8 us at 4096 up to 38 ms at 4 MB.
         bits = b"\x00\x01"
         for method in METHODS:
             plan = Mock()
@@ -141,12 +145,7 @@ class ExpandedHoldoutTests(unittest.TestCase):
                 "scripts.benchmark_expanded._validate"
             ) as validate:
                 invoke(method, plan, bits, 1)
-                self.assertEqual(
-                    validate.call_count,
-                    0 if method in ("candidate", "prl03", "prl044") else 1,
-                )
-                if validate.call_count:
-                    validate.assert_called_once_with(bits)
+                self.assertEqual(validate.call_count, 0)
 
     def test_nine_arm_schedule_balances_positions_and_pairwise_order(self):
         assignments = balanced_method_orders(100000, 2, 2)
