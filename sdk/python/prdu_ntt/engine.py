@@ -38,11 +38,15 @@ class NTTError(RuntimeError):
         super().__init__(detail + ")")
 
 
-def _validate(bits):
+def _validate_structure(bits):
     if type(bits) is not bytes:
         raise ValueError("input must be bytes")
     if not 2 <= len(bits) <= _MAX_LENGTH or len(bits) % 2:
         raise ValueError("input length must be even and between 2 and 2^22")
+
+
+def _validate(bits):
+    _validate_structure(bits)
     ones = bits.count(1)
     zeros = bits.count(0)
     if ones + zeros != len(bits):
@@ -142,7 +146,7 @@ class UnifiedNTTEngine:
         return NTTError(status, message, native_status)
 
     def correlate(self, bits, mode="auto"):
-        _validate(bits)
+        _validate_structure(bits)
         if type(mode) is not str or mode not in _MODES:
             raise ValueError(
                 "mode must be 'auto', 'single', 'resident', or 'workspace'"
@@ -162,6 +166,10 @@ class UnifiedNTTEngine:
                 ctypes.byref(output_length),
                 _MODES[mode],
                 ctypes.byref(native_status),
+            )
+        if status == 2:
+            raise ValueError(
+                "input may contain only 0 and 1 and must contain equal numbers of them"
             )
         if status:
             raise self._error(status, native_status.value)
