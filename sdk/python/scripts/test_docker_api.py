@@ -71,7 +71,10 @@ def docker_resource_evidence():
 def native_saturation(url, auth):
     saturation_length = 1 << 20
     saturation_body = bytes([0, 1]) * (saturation_length // 2)
-    saturation_requests = 10
+    # 32 simultaneous requests, not 10: with 9 admission slots and a warm plan
+    # cache, ten requests can all be admitted inside the 50 ms admission window
+    # on a fast runner, so the ten-request probe does not exercise the bound.
+    saturation_requests = 32
     barrier = threading.Barrier(saturation_requests)
 
     def saturated_request():
