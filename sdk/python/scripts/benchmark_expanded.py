@@ -152,8 +152,6 @@ def create_method(
 def invoke(method, plan, bits, threads):
     if method == "candidate":
         return plan.correlate(bits, "auto")
-    if method not in ("prl03", "prl044"):
-        _validate(bits)
     if method in ("n05", "fftw"):
         return plan.call(bits)
     if method in ("n089", "n0921", "n093"):
@@ -380,6 +378,10 @@ def main():
             with ReferencePlan(reference, length) as oracle:
                 for seed in HOLDOUT_SEEDS:
                     bits = pattern(length, "random", seed)
+                    # Validate once, outside the timed region: the arms must be
+                    # compared on the native call alone, not on a Python scan
+                    # that the candidate now delegates to the C engine.
+                    _validate(bits)
                     order = orders[seed]
                     try:
                         expected = oracle.call(bits)
