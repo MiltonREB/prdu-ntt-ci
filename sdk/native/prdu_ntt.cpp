@@ -94,7 +94,7 @@ struct NativeApi {
     }
 };
 
-enum class Backend : uint8_t { n089, n0921, n093, n093_ws, n093j };
+enum class Backend : uint8_t { n089, n0921, n093, n093_ws };
 
 struct CachedPlan {
     Backend backend;
@@ -114,8 +114,6 @@ struct prdu_engine {
     NativeApi fast;
     NativeApi resident;
     NativeApi workspace_api;
-    NativeApi candidate_j;
-    bool candidate_j_ready = false;
     int threads;
     size_t table_budget;
     size_t table_bytes = 0;
@@ -156,7 +154,6 @@ static NativeApi& backend_api(prdu_engine* engine, Backend backend) {
         case Backend::n0921: return engine->fast;
         case Backend::n093: return engine->resident;
         case Backend::n093_ws: return engine->workspace_api;
-        case Backend::n093j: return engine->candidate_j;
     }
     std::terminate();
 }
@@ -188,7 +185,6 @@ static bool load_policy(prdu_engine* engine, const std::filesystem::path& direct
             else if (backend_text == "n0921") backend = Backend::n0921;
             else if (backend_text == "n093") backend = Backend::n093;
             else if (backend_text == "n093_ws") backend = Backend::n093_ws;
-            else if (backend_text == "n093j") backend = Backend::n093j;
             else return false;
             if (!engine->auto_policy.emplace(policy_key(transform, threads), backend).second)
                 return false;
@@ -242,18 +238,6 @@ static int execute_single(prdu_engine* engine, const uint8_t* bits, int length,
     return result == 0 ? PRDU_OK : PRDU_NATIVE_ERROR;
 }
 
-// El candidato J es opcional: si su biblioteca no está, el motor sigue con n093.
-static bool load_candidate_j(prdu_engine* engine, const std::filesystem::path& directory) {
-    if (!std::filesystem::exists(directory / "libn093j.so")
-        && !std::filesystem::exists(directory / "n093j.dll")) {
-        return true;
-    }
-    const bool loaded = engine->candidate_j.load(directory, "n093j", "n093_plan_create_threads", true,
-               "n093_plan_destroy", "n093_execute", "n093_simd_available");
-    engine->candidate_j_ready = loaded;
-    return loaded;
-}
-
 static bool load_apis(prdu_engine* engine, const std::filesystem::path& directory) {
 #if !defined(_WIN32)
     engine->openmp_runtime = dlopen(
@@ -266,7 +250,6 @@ static bool load_apis(prdu_engine* engine, const std::filesystem::path& director
                "n0921_plan_destroy", "n0921_execute", "n0921_simd_available")
         && engine->resident.load(directory, "n093", "n093_plan_create_threads", true,
                "n093_plan_destroy", "n093_execute", "n093_simd_available")
-        && load_candidate_j(engine, directory)
         && engine->workspace_api.load(directory, "n093_workspace",
                "n093_plan_create_threads", true, "n093_plan_destroy",
                "n093_execute", "n093_simd_available"))) {
@@ -338,12 +321,6 @@ int prdu_engine_correlate(prdu_engine* engine, const uint8_t* bits,
             backend = selected == engine->auto_policy.end()
                 ? (transform <= 8192 ? Backend::n089 : Backend::n093)
                 : selected->second;
-            // El candidato J solo sustituye a n093: en las longitudes donde la
-            // politica entrenada elige n089, n0921 o el workspace, se respeta esa
-            // decision. En la campana v2 sustituir todo empeoro 4096 con un hilo.
-            if (backend == Backend::n093 && engine->candidate_j_ready) {
-                backend = Backend::n093j;
-            }
         }
         if (single_mode) {
             ++engine->single_calls;

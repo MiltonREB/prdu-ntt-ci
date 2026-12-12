@@ -21,7 +21,6 @@ WINDOWS_DLL_IMAGE_BASES = {
     "n089": 0x180000000,
     "n0921": 0x181000000,
     "n093": 0x182000000,
-    "n093j": 0x183000000,
     "prdu_ntt": 0x183000000,
     "n05": 0x184000000,
 }
@@ -179,15 +178,6 @@ def build(source, destination, repo):
             compiler, "-std=c++17", "-O3", "-Wall", "-Wextra", "-fopenmp",
             *native_flags, *image_base_flags(core, is_windows),
             str(frozen_dir / f"{core}.cpp"), "-o", str(output),
-        ])
-
-    # Candidato J de PRL-08: mismo ABI que n093, compilado desde sdk/native/j.
-    candidate_source = repo / "sdk" / "native" / "j" / "n093j.cpp"
-    if candidate_source.is_file():
-        run([
-            compiler, "-std=c++17", "-O3", "-Wall", "-Wextra", "-fopenmp",
-            *native_flags, *image_base_flags("n093j", is_windows),
-            str(candidate_source), "-o", str(destination / f"{prefix}n093j{suffix}"),
         ])
 
     reference_output = frozen_dir / ("n05.dll" if is_windows else "libn05.so")
