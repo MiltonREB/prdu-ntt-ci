@@ -52,6 +52,8 @@ g++ "${flags[@]}" -mavx2 -I"$acl" "$auto/bench.cpp" -lme032k_auto -lme032j -lme0
 python3 -c 'import os;os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});os.execv("./bench",["./bench"])' > "$out/raw.csv" 2> "$out/checks.log" || { cat "$out/checks.log";exit 1; }
 cat "$out/checks.log"
 python3 "$auto/summary.py" "$out/raw.csv" | tee "$out/summary.csv"
+g++ -O3 -std=c++17 -I. "$auto/series.cpp" -L. -Wl,-rpath,'$ORIGIN:$ORIGIN/deps/build' -lme032k_auto -lme032i -pthread -o series
+python3 -c 'import os;os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});os.execv("./series",["./series"])' | tee "$out/series.csv"
 dest="$out/ME032K"
 mkdir -p "$dest"
 cp -r deps me032.h libme032{g,p,k,i,j}.so me032{g,p,k,i,j}.h me032{g,p,k}.cpp me032{g,p,k}_core.cpp "$prev/selector.cpp" "$g/g.map" p.map k.map fast.inc "$dest/"
