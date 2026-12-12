@@ -21,5 +21,8 @@ python3 "$srcA/generate.py"
 g++ "${flags[@]}" -fPIC -shared a.cpp -lme032v -lme032u -lme032t -lme032n -lme032i -lme031 -Wl,--version-script="$srcA/a.map" -o libme033a.so
 python3 "$srcA/measure.py" "$out" "${1:-local}"
 BUILD
-sed -n '/^mkdir -p ".*ME032W"/,$p' ../me032w/run.sh | sed 's/ME032W/ME033A/g;s/srcW/srcA/g' >> "$tmp"
+sed -n '/^mkdir -p ".*ME032W"/,$p' ../me032w/run.sh | sed 's/ME032W/ME033A/g;s/srcW/srcA/g;s/^cp libme032/cp libme033a.so me033a.h libme032/' >> "$tmp"
 bash "$tmp" "$@"
+test -s ../reports33A/ME033A/libme033a.so
+test -s ../reports33A/ME033A/me033a.h
+(cd ../reports33A && sha256sum -c SHA256SUMS >/dev/null)
