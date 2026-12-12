@@ -1,4 +1,4 @@
-name: ME032B Linux
+name: ME03.2B exact arithmetic and timings
 on:
   push:
     branches: [ci/me032b-linux]
@@ -8,13 +8,62 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: '1'
+      OMP_DYNAMIC: 'FALSE'
     steps:
-      - name: Check Linux platform and toolchain
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify frozen package
+        run: |
+          mkdir reports
+          grep -m1 "model name" /proc/cpuinfo
+          echo "$GITHUB_SHA" > reports/commit.txt
+          (uname -a; lscpu; g++ --version; ldd --version) > reports/host.txt
+          echo "735b19ab3cf1818f6aae4e0e6a93b5355999ef9d51bc8eec40cef747e4aaabd1  me032b/me032b.zip" | sha256sum -c -
+          unzip -q me032b/me032b.zip
+          cd ME032B
+          sha256sum -c SHA256SUMS > ../reports/manifest.txt
+      - name: Compare 100 seeds in each mode
         shell: bash
         run: |
-          uname -m
-          grep -m1 'model name' /proc/cpuinfo
-          g++ --version
-          python3 --version
-          if grep -qw avx2 /proc/cpuinfo; then echo AVX2_AVAILABLE; else echo FALLBACK_ONLY; fi
-          python3 -c 'import os; os.sched_setaffinity(0,{min(os.sched_getaffinity(0))}); print("Single CPU affinity OK")'
+          cd ME032B
+          echo '### Medianas por operación (100 semillas)' >> "$GITHUB_STEP_SUMMARY"
+          for mode in auto fallback; do
+            bash run.sh "$mode" 2>&1 | tee "../reports/$mode.log"
+            cp timing.csv "../reports/$mode.csv"
+            cp summary.csv "../reports/$mode-summary.csv"
+            grep -q 'PASS exact=375 coeff=956705 rejects=15' "../reports/$mode.log"
+            if [[ "$mode" == fallback ]] || ! grep -qw avx2 /proc/cpuinfo; then
+              grep -q 'auto=0 poly=0 cross=0' "../reports/$mode.log"
+            else
+              grep -q 'auto=106 poly=114 cross=114' "../reports/$mode.log"
+            fi
+            echo "#### $mode" >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~csv' >> "$GITHUB_STEP_SUMMARY"
+            head -1 summary.csv >> "$GITHUB_STEP_SUMMARY"
+            grep ',all,all,' summary.csv >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Compare EA03B profiles A and J if available
+        shell: bash
+        run: |
+          cd ME032B
+          rc=0
+          bash overlap.sh > ../reports/overlap.log 2>&1 || rc=$?
+          cat ../reports/overlap.log
+          if [[ "$rc" == 2 ]] && grep -qx 'profile=2 unavailable rc=1' ../reports/overlap.log; then
+            echo "::warning::J unavailable on this CPU. A/J comparison skipped."
+          elif [[ "$rc" != 0 ]]; then
+            exit "$rc"
+          else
+            cp overlap.csv ../reports/
+            python3 analyze.py > /dev/null
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: me032b-evidence
+          path: reports/
+          retention-days: 14
