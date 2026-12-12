@@ -1,0 +1,104 @@
+#include <chrono>
+#include <iostream>
+#include <iomanip>
+#include <numeric>
+#include <random>
+#include <string>
+#include <cassert>
+#include <sys/resource.h>
+#include <sched.h>
+#include <time.h>
+#ifdef EXTERNAL
+#include <hexl/hexl.hpp>
+#endif
+#include "n0921e.inc"
+using namespace std;
+using Clock=chrono::steady_clock;
+double us(Clock::time_point t){return chrono::duration<double,micro>(Clock::now()-t).count();}
+double cpu(){timespec t;clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&t);return 1e6*t.tv_sec+t.tv_nsec/1e3;}
+long rss(){rusage s;getrusage(RUSAGE_SELF,&s);return s.ru_maxrss;}
+#include <fstream>
+int main(int argc,char**argv){
+ assert(argc==4);
+ size_t n=stoul(argv[1]),l=n/2;
+ unsigned seed=stoul(argv[2]);
+ string m=argv[3];bool hex=m=="HEXL",ref=m=="REF",inv=m[0]=='I',fusion=m[0]=='F';
+ int t=hex||ref?1:m[1]-'0';
+ cpu_set_t cp,mask;CPU_ZERO(&mask);assert(!sched_getaffinity(0,sizeof(cp),&cp));
+ for(int i=0;i<CPU_SETSIZE && CPU_COUNT(&mask)<t;i++)if(CPU_ISSET(i,&cp))CPU_SET(i,&mask);
+ if(CPU_COUNT(&mask)<t)return 0;
+ assert(!sched_setaffinity(0,sizeof(mask),&mask));
+ omp_set_dynamic(0);
+ assert(n>=64 && n<=1u<<22 && !(n&(n-1)));
+ uint64_t psi=power(3,(P-1)/(2*n));
+ unique_ptr<Plan> plan,back;
+#ifdef EXTERNAL
+ unique_ptr<intel::hexl::NTT> he;
+#endif
+ long base=rss();auto start=Clock::now();
+ if(hex){
+#ifdef EXTERNAL
+ he=make_unique<intel::hexl::NTT>(n,P,psi);
+#else
+ return 2;
+#endif
+ }else if(!ref){
+ assert(__builtin_cpu_supports("avx512ifma") && __builtin_cpu_supports("avx512f"));
+ plan=make_unique<Plan>(n,t);if(inv)back=make_unique<Plan>(n,t,true);
+ }
+ double prep=us(start);long planned=rss();
+ vector<int32_t> u(l),v(l),out(n),expected(n);
+ mt19937 rng(seed+n);for(auto& z:u)z=int(rng()%21)-10;for(auto& z:v)z=int(rng()%21)-10;
+ vector<uint32_t>a,b;vector<uint64_t>x,y;
+ if(hex){x.resize(n);y.resize(n);}else{a.resize(n);b.resize(n);}
+ auto fillin=[&](auto& A,auto& B,int op){
+ #pragma omp parallel for num_threads(t) if(t>1)
+ for(size_t i=0;i<l;i++){
+ int z=u[op==1?i:l-1-i];A[i]=z<0?P+z:z;B[i]=v[i]<0?P+v[i]:v[i];A[i+l]=B[i+l]=0;
+ }};
+ auto center=[](uint32_t z){return z>P/2?int(z)-int(P):int(z);};
+ for(int op:{1,2}){
+ string file="ref"+to_string(op);
+ if(ref){
+ fillin(a,b,op);transform(a,false);transform(b,false);
+ for(size_t j=0;j<n;j++)a[j]=mul(a[j],b[j]);
+ transform(a,true);for(size_t j=0;j<n;j++)expected[j]=center(a[j]);
+ for(size_t k:{size_t(0),l/3,l-1,l,n-2,n-1}){
+ int64_t sum=0;for(size_t j=0;j<l;j++)if(k>=j && k-j<l)sum+=u[op==1?j:l-1-j]*v[k-j];
+ assert(sum==expected[k]);}
+ ofstream(file,ios::binary).write((char*)expected.data(),4*n);continue;
+ }
+ ifstream f(file,ios::binary);assert(f.read((char*)expected.data(),4*n));
+ for(int rep=0;rep<6;rep++){
+ double c=cpu();auto tick=Clock::now();
+ if(hex){
+#ifdef EXTERNAL
+ fillin(x,y,op);he->ComputeForward(x.data(),x.data(),1,1);he->ComputeForward(y.data(),y.data(),1,1);
+ intel::hexl::EltwiseMultMod(x.data(),x.data(),y.data(),n,P,1);he->ComputeInverse(x.data(),x.data(),1,1);
+ for(size_t j=0;j<n;j++)out[j]=center(x[j]);
+#endif
+ }else{
+ fillin(a,b,op);plan->dif(a,t);plan->dif(b,t);
+ #pragma omp parallel for num_threads(t) if(t>1)
+ for(size_t j=0;j<n;j+=4096)h512::products_ifma(a.data()+j,b.data()+j,min(size_t(4096),n-j));
+ (inv?back:plan)->dit(a,t);
+ if(!inv&&!fusion)reverse(a.begin()+1,a.end());
+ uint32_t w=plan->inv_n;
+ auto ww=_mm256_set1_epi32(w),q=_mm256_set1_epi32(uint32_t((uint64_t(w)<<32)/P));
+ // Reverse the whole vector in registers and rotate destinations by one.
+ #pragma omp parallel for num_threads(t) if(t>1)
+ for(size_t j=0;j<n;j+=8){
+ auto z=mulv(ld(a.data()+j),ww,q);
+ z=_mm256_sub_epi32(z,_mm256_and_si256(_mm256_cmpgt_epi32(z,_mm256_set1_epi32(P/2)),_mm256_set1_epi32(P)));
+ if(!fusion)_mm256_storeu_si256((__m256i*)(out.data()+j),z);
+ else if(j)_mm256_storeu_si256((__m256i*)(out.data()+n-j-7),reverse8(z));
+ else{int32_t tmp[8];_mm256_storeu_si256((__m256i*)tmp,z);out[0]=tmp[0];for(int k=1;k<8;k++)out[n-k]=tmp[k];}
+ }
+ }
+ double elapsed=us(tick);c=cpu()-c;
+ size_t errors=0;for(size_t j=0;j<n;j++)errors+=expected[j]!=out[j];
+ cout<<fixed<<setprecision(3)<<"DATA "<<m<<','<<n<<','<<op<<','<<rep<<','<<t<<','<<seed<<','<<psi<<','<<prep<<','<<elapsed<<','<<c<<','<<base<<','<<planned<<','<<rss()<<','<<errors<<','<<n<<'\n';
+ if(errors)return 1;
+ }
+ }
+}

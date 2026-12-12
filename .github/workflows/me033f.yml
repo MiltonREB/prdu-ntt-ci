@@ -1,0 +1,60 @@
+name: ME033F full linear operations
+on:
+  push:
+    branches: [ci/me033f-linux]
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [run1, run2, run3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: "4"
+      OMP_WAIT_POLICY: PASSIVE
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        if: matrix.replica != 'avx2'
+        with:
+          repository: IntelLabs/hexl
+          ref: f95acf1507b246946a34cda446f3a028fafb1c4b
+          path: hexl
+          persist-credentials: false
+      - name: Build HEXL and record dependencies
+        if: matrix.replica != 'avx2'
+        shell: bash
+        run: |
+          # libcpu-features-dev is in Ubuntu. Avoid unrelated vendor feeds.
+          mkdir -p "$RUNNER_TEMP/ubuntu-sources"
+          for file in /etc/apt/sources.list.d/ubuntu*.sources /etc/apt/sources.list.d/ubuntu*.list; do
+            if [[ -f "$file" ]]; then cp "$file" "$RUNNER_TEMP/ubuntu-sources/"; fi
+          done
+          opts=(-o "Dir::Etc::sourceparts=$RUNNER_TEMP/ubuntu-sources" -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y libcpu-features-dev
+          cmake -S hexl -B hexl-build -DHEXL_TESTING=OFF -DHEXL_BENCHMARK=OFF -DHEXL_SHARED_LIB=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/hexl"
+          cmake --build hexl-build --target install -j2
+          echo "HEXL_DIR=$RUNNER_TEMP/hexl" >> "$GITHUB_ENV"
+      - name: Test linear products and cross-correlations
+        shell: bash
+        run: |
+          mkdir -p reports33F
+          (echo "$GITHUB_SHA"; lscpu; g++ --version; uname -a) > reports33F/host.txt
+          grep -m1 'model name' /proc/cpuinfo
+          grep -qw avx2 /proc/cpuinfo
+          if [[ "${{ matrix.replica }}" != avx2 ]]; then dpkg-query -W libcpu-features-dev | tee -a reports33F/host.txt; fi
+          export PATH="/usr/bin:$PATH"
+          bash me033f/run.sh "${{ matrix.replica }}"
+          sha256sum reports33F/metrics.csv
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: me033f-${{ matrix.replica }}
+          path: reports33F/
+          retention-days: 14
