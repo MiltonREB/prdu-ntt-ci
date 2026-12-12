@@ -1,0 +1,6 @@
+# ME03.2X
+Linux, AVX2. OMP_WAIT_POLICY=PASSIVE bash me032x/run.sh run1 desde la raíz con las dependencias de .github/workflows/me032x.yml. Sin argumento se ejecuta el ensayo reducido. El guion reutiliza la compilación de W. Verificar con sha256sum -c SHA256SUMS dentro de reportsX.
+ 
+me032x_batch conserva la firma de W y añade un unsigned final. 0 usa V, 1 solicita WF para una segunda entrada repetida si la forma lo admite y V en otro caso, 2 usa W para priorizar CPU, 3 libera la caché de WF del hilo antes de usar V. me032x_hit solo debe consultarse tras usar la ruta WF. El llamador elige la política. No hay calibración en tiempo de ejecución.
+ 
+Se mide la opción 1 para producto y correlación cruzada de una fila. X compara el contenido completo de la segunda entrada. Se alternan tres primeras entradas. W0 vuelve a calcular la segunda transformada. V es la referencia general. FFTE y FFTM también conservan el espectro de la segunda entrada. FFTM usa un límite orientativo de un segundo por plan. Ver me032w/README.md para las condiciones de medición y validación. Cada total incluye la preparación inicial y excluye la comprobación. Se define el umbral observado como la primera llamada a partir de la cual el tiempo acumulado es estrictamente menor que el de la referencia hasta la llamada 12 inclusive.
