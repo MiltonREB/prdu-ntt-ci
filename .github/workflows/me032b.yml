@@ -1,0 +1,20 @@
+name: ME032B Linux
+on:
+  push:
+    branches: [ci/me032b-linux]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check Linux platform and toolchain
+        shell: bash
+        run: |
+          uname -m
+          grep -m1 'model name' /proc/cpuinfo
+          g++ --version
+          python3 --version
+          if grep -qw avx2 /proc/cpuinfo; then echo AVX2_AVAILABLE; else echo FALLBACK_ONLY; fi
+          python3 -c 'import os; os.sched_setaffinity(0,{min(os.sched_getaffinity(0))}); print("Single CPU affinity OK")'
