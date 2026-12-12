@@ -8,8 +8,13 @@ for tag in 'jk':
 write('me032k.cpp',read('me032p.cpp').replace('me032p','me032k'))
 write('k.map',read('p.map').replace('me032p','me032k'))
 core=read('me032w_core.cpp')
-start=core.index('#if AVX')
-end=core.index('static VEC void decode_auto')
-core=core[:start]+'#if AVX\n#include "fast.inc"\n'+core[end:]
+core=core.replace('#include "n0921i.inc"','#include "n0921i.inc"\n#include "fast.inc"')
+start=core.index('        std::fill(a.begin()+n,a.begin()+N,0);',core.index('static int pair_transform') if 'static int pair_transform' in core else core.index('encode_block(x,n,a.data(),cross)'))
+end=core.index('        if(__builtin_cpu_supports("avx512ifma"))',start)
+assert 'plan.dif(b,1);' in core[start:end]
+core=core[:start]+"""        const auto& plan=state.plan;
+        padded_dif(plan,a,n);
+        padded_dif(plan,b,m);
+"""+core[end:]
 assert core.count('if(__builtin_cpu_supports("avx512ifma"))')==1
 write('me032k_core.cpp',core.replace('if(__builtin_cpu_supports("avx512ifma"))','if(n>=1024 && __builtin_cpu_supports("avx512ifma"))'))

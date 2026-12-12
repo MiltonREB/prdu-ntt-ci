@@ -33,7 +33,7 @@ int main(){
     fprintf(stderr,"backend=%d\n",me032i_backend());
     fprintf(stderr,"J small=%d large=%d\n",me032j_backend(1,512),me032j_backend(1,1024));
     size_t checked=0,direct=0,tests=0;
-    std::mt19937 gen(321000);
+    std::mt19937 gen(321100);
     for(int n:{256,257,1023,1026,511,512,1025,4097,65535,65536,65537,131073,1048576,1048577,2097152,4194304,1024}){
         V a(n),b(n),x(2*n-1),y(x.size());
         int peak=1;while(int64_t(peak+1)*(peak+1)*n<=prime/2)peak++;
@@ -79,7 +79,7 @@ int main(){
 #endif
         int seeds=n<=65536?5:3;
         for(int seed=0;seed<seeds;seed++){
-            std::mt19937 rng(321001+seed+101*n);
+            std::mt19937 rng(321101+seed+101*n);
             int limit=n<=65536?30:n<=1048576?20:n==2097152?15:10;
             for(auto vec:{&a,&b})for(auto& val:*vec)val=int(rng()%(2*limit+1))-limit;
             const auto savedA=a,savedB=b;

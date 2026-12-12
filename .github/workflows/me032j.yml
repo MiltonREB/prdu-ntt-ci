@@ -1,4 +1,4 @@
-name: ME032J routing, IFMA and HEXL
+name: ME032J revision 2 padded DIF, IFMA and HEXL
 on:
   push:
     branches: [ci/me032j-linux]
