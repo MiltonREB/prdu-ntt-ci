@@ -1,0 +1,13 @@
+# ME03.2E · un plan por hilo
+
+Desde la raíz ejecutar `bash me032e/run.sh` con Linux x86-64 AVX2, g++, OpenMP, Python 3, unzip y patch. El script reemplaza los informes locales del mismo nombre en reports. Se recomienda un directorio de trabajo limpio. Cada artefacto de Actions incluye los CSV, los registros y ME032E con fuente reconstruida, cabeceras, dependencias y biblioteca automática. En esa carpeta ejecutar `sha256sum -c SHA256SUMS` para verificar y conservar deps/build junto a libme032.so. Para recompilar dentro de esa carpeta usar
+
+```bash
+g++ -std=c++17 -O3 -fopenmp -Ideps -fPIC -shared me032e.cpp -Ldeps/build -lme031 -Wl,--version-script=e.map -Wl,-rpath,'$ORIGIN:$ORIGIN/deps/build' -o libme032.so
+```
+
+E conserva la interfaz me032.h de B. El plan de C reutiliza tablas de raíces y dos vectores en las tres operaciones. En vez de mantener dos bibliotecas activas como D, E procesa los tamaños repetidos y variables con el mismo plan. Si el tamaño activo cambia, adapta la longitud y el inverso. Se conserva la capacidad máxima hasta me032_release o el fin del hilo. La validación calcula magnitudes sin signo antes de estrechar los datos y utiliza una reducción SIMD. En autocorrelación normaliza hasta el último bloque de ocho que contiene un retardo positivo o cero. En el producto y la correlación cruzada aísla el índice cero y normaliza la cola alineada que contiene las posiciones N−j. El protocolo mide el conjunto de cambios. No permite atribuir la ganancia a uno solo.
+
+La prueba directa de B se repite para E tanto en modo automático como con la ruta de ME03.1 forzada. La prueba adicional de bordes compara con ME03.1, protege los extremos del búfer y comprueba rechazos de INT64_MIN. Se vuelve a comprobar la secuencia de decisiones de D y se contrasta cada salida de D y E con B. El cálculo de memoria cubre los datos retenidos de tablas y vectores por hilo. Excluye asignador, objetos, picos transitorios y el resto del proceso.
+
+Se usan los perfiles, semillas 320400–320499 y calentamientos de me032d/README.md. Los mismos datos se repiten en las dos réplicas. Las ocho rondas usan cuatro órdenes balanceados dos veces. Cada implementación ocupa cada posición dos veces y las cachés se reinician antes del calentamiento. Para cada perfil y operación se informa la mediana entre semillas de 100 × (1 − mediana E / mediana de referencia) y las victorias estrictas por semilla. Un valor negativo indica regresión. El tiempo excluye compilación y calentamiento. GitHub asigna el hardware. Los tiempos de máquinas compartidas pueden variar y el estado verde certifica únicamente los controles ejecutados.

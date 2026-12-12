@@ -1,0 +1,137 @@
+--- me032c.cpp
++++ me032e.cpp
+@@ -4,6 +4,49 @@
+ // Standalone opt-in ABI. Only policy 1 with consent 1 can use route 321.
+ // Caller owns valid buffers. No overlapping outputs. One cached plan per thread.
+ namespace {
++// One per-thread plan for both steady and changing extents. Validate the
++// full 64-bit inputs before narrowing, including INT64_MIN.
++#if AVX
++__attribute__((target("avx2")))
++#endif
++static int64_t scan(const int64_t* a,size_t len,size_t& count){
++    uint64_t peak=0,nz=0;
++    #pragma omp simd reduction(max:peak) reduction(+:nz)
++    for(size_t i=0;i<len;i++){
++        uint64_t u=uint64_t(a[i]);
++        uint64_t v=a[i]<0?uint64_t(0)-u:u;
++        peak=std::max(peak,v);
++        nz+=u!=0;
++    }
++    count=nz;
++    return peak>(P-1)/2?0:int64_t(peak);
++}
++#if AVX
++static VEC void encode_block(const int64_t* x,size_t n,uint32_t* dest,bool reverse){
++    for(size_t i=0;i<n;i++){
++        int64_t v=x[reverse?n-1-i:i];
++        dest[i]=uint32_t(v<0?v+P:v);
++    }
++}
++static VEC void decode_pair(uint32_t* a,size_t N,size_t c,int64_t* out,uint32_t inv){
++    // C[0] and the tail C[-1] ... C[1-c] are the only live indices.
++    size_t start=(N-c+1)&~size_t(7);
++    if(start<8)norm(a,N,inv);
++    else {
++        a[0]=mul(a[0],inv);
++        norm(a+start,N-start,inv);
++    }
++    auto centered=[](uint32_t x){return int64_t(x)-(x>(P-1)/2?int64_t(P):0);};
++    out[0]=centered(a[0]);
++    for(size_t j=1;j<c;j++)out[j]=centered(a[N-j]);
++}
++static VEC void decode_auto(uint32_t* a,size_t n,int64_t* y,uint32_t inv){
++    norm(a,(n+7)&~size_t(7),inv);
++    for(size_t j=0;j<n;j++)
++        y[n-1+j]=int64_t(a[j])-(a[j]>(P-1)/2?int64_t(P):0);
++    for(size_t j=1;j<n;j++)y[n-1-j]=y[n-1+j];
++}
++#endif
+ struct Cache {
+     Plan plan;
+     std::vector<uint32_t> a,b;
+@@ -40,19 +83,18 @@
+        !separate(u,8*n,r,4) || !separate(v,8*c,r,4)) return fallback();
+     constexpr int64_t half=(P-1)/2;
+     size_t nz=0;
+-    int64_t peak=0;
+-    for(size_t i=0;i<n;i++){
+-        if(x[i]<-half || x[i]>half) return fallback();
+-        peak=std::max(peak,x[i]<0?-x[i]:x[i]);
+-        nz+=x[i]!=0;
+-    }
+-    if(nz<=n/2 || peak*peak>half/int64_t(n)) return fallback();
++    int64_t peak=scan(x,n,nz);
++    if(!peak || nz<=n/2 || peak*peak>half/int64_t(n)) return fallback();
+     try {
+         size_t N=fft_size(int(n));
+         auto& state=acquire(N);
+         auto& a=state.a;
+         const auto& plan=state.plan;
+-        for(size_t i=0;i<n;i++) a[i]=uint32_t(x[i]<0?x[i]+P:x[i]);
++#if AVX
++        encode_block(x,n,a.data(),false);
++#else
++        return fallback();
++#endif
+         std::fill(a.begin()+n,a.begin()+N,0);
+         plan.dif(a,1);
+         a[0]=mul(a[0],a[0]);
+@@ -70,12 +112,9 @@
+             }
+         }
+         plan.dit(a,1);
+-        // Even spectrum: normalize only distinct lags, then mirror.
+-        for(size_t d=0;d<n;d++){
+-            int64_t z=mul(a[d],plan.inv_n);
+-            if(z>half) z-=P;
+-            y[n-1+d]=y[n-1-d]=z;
+-        }
++#if AVX
++        decode_auto(a.data(),n,y,plan.inv_n);
++#endif
+         *route=321;
+         return 0;
+     } catch(...) {return fallback();}
+@@ -97,15 +136,6 @@
+        !separate(u,8*n,r,4) || !separate(v,8*m,r,4) || !separate(w,8*c,r,4) ||
+        !separate(u,8*n,v,8*m)) return fallback();
+     constexpr int64_t half=(P-1)/2;
+-    auto scan=[](const int64_t* a,size_t len,size_t& nz){
+-        int64_t peak=0;
+-        for(size_t i=0;i<len;i++){
+-            if(a[i]<-half || a[i]>half) return int64_t(0);
+-            peak=std::max(peak,a[i]<0?-a[i]:a[i]);
+-            nz+=a[i]!=0;
+-        }
+-        return peak;
+-    };
+     size_t nx=0,ny=0;
+     int64_t ax=scan(x,n,nx),ay=scan(y,m,ny);
+     if(!ax || !ay || nx*ny<=n*m/4 || ax*ay>half/int64_t(std::min(n,m))) return fallback();
+@@ -116,9 +146,8 @@
+         auto& a=state.a;
+         auto& b=state.b;
+         if(b.size()<N) b.resize(N);
+-        auto encode=[](int64_t val){return uint32_t(val<0?val+P:val);};
+-        for(size_t i=0;i<n;i++) a[i]=encode(x[cross?n-1-i:i]);
+-        for(size_t i=0;i<m;i++) b[i]=encode(y[i]);
++        encode_block(x,n,a.data(),cross);
++        encode_block(y,m,b.data(),false);
+         std::fill(a.begin()+n,a.begin()+N,0);
+         std::fill(b.begin()+m,b.begin()+N,0);
+         const auto& plan=state.plan;
+@@ -126,12 +155,7 @@
+         plan.dif(b,1);
+         products8(a.data(),b.data(),a.data(),N);
+         plan.dit(a,1);
+-        norm(a.data(),N,plan.inv_n);
+-        // Positive-root return produces C[-j]. Read in reverse modular order.
+-        for(size_t j=0;j<c;j++){
+-            int64_t z=a[(-j)&(N-1)];
+-            out[j]=z>half?z-P:z;
+-        }
++        decode_pair(a.data(),N,c,out,plan.inv_n);
+         *route=cross?323:322;
+         return 0;
+     } catch(...) {return fallback();}
