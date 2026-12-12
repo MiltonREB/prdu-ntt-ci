@@ -12,8 +12,10 @@ struct Policy {
  double times[3][5]{};
 };
 thread_local Policy s;
+thread_local bool learning=false;
 }
-extern "C" void me032m_reset(){s=Policy{};}
+extern "C" void me032m_reset(){s=Policy{};learning=false;}
+extern "C" void me032m_learn(){me032m_reset();learning=true;}
 extern "C" unsigned me032m_selected(){return s.chosen;}
 extern "C" size_t me032m_workspace(unsigned workers,int release){
  if((workers!=1 && workers!=2 && workers!=4)||omp_in_parallel())return SIZE_MAX;
@@ -27,6 +29,10 @@ extern "C" size_t me032m_workspace(unsigned workers,int release){
 }
 extern "C" int me032m_batch(unsigned op,size_t n,size_t count,const int64_t* a,
  const int64_t* b,int64_t* out,IResult* rows,unsigned workers,unsigned* used){
+ if(!learning){
+    if(count==8 && n==256 && (workers==2 || workers==4) && me032i_backend())workers=1;
+    return me032l_batch(op,n,count,a,b,out,rows,workers,used);
+ }
  if(count<4 || n<256 || n>4194304 || count>65536 || op>2 ||
     (workers!=2 && workers!=4) || n*count<2048 || omp_in_parallel())
     return me032l_batch(op,n,count,a,b,out,rows,workers,used);
@@ -34,7 +40,7 @@ extern "C" int me032m_batch(unsigned op,size_t n,size_t count,const int64_t* a,
  if(avail<2)return me032l_batch(op,n,count,a,b,out,rows,workers,used);
  unsigned options=(workers==4 && avail>=4 && count>=8 && count*n>=16384)?3:2;
  if(s.n!=n || s.count!=count || s.op!=op || s.limit!=options){
-    me032m_reset();s.n=n;s.count=count;s.op=op;s.limit=options;
+    s=Policy{};s.n=n;s.count=count;s.op=op;s.limit=options;
  }
  if(s.chosen)return me032l_batch(op,n,count,a,b,out,rows,s.chosen,used);
  unsigned round=s.step/options,id=(s.step+round)%options;

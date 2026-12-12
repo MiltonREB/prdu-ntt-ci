@@ -57,8 +57,8 @@ int main(){
  puts("kind,n,op,round,one_us,two_us,four_us,M_us,selected,HEXL_us");
  for(int n:{256,2048,16384,65536})for(int op:{0,1,2}){
     Case c(n,op,8);
-    c.data(n+90000+op);
-    me032m_reset();
+    c.data(n+99000+op);
+    me032m_learn();
     unsigned maxteam=n==256?min(2u,team):team;
     int options=maxteam==4?3:maxteam==2?2:1;
     for(int k=0;k<6*options;k++){
@@ -67,7 +67,7 @@ int main(){
     }
     if(team>1)assert(me032m_selected());
     for(int r=0;r<8;r++){
-        if(r%4==0)c.data(n+310000+op+10*r);
+        if(r%4==0)c.data(n+410000+op+10*r);
         double times[4]{};
         unsigned selected=0;
         for(int i=0;i<=options;i++){
@@ -83,8 +83,8 @@ int main(){
     }
     // Independent end-to-end series, alternating which method goes first.
     for(int rep=0;rep<4;rep++){
-        c.data(n+680000+op+rep*10);
-        double times[2]{};
+        c.data(n+780000+op+rep*10);
+        double times[2]{};unsigned default_used=0;
         for(int k=0;k<2;k++){
             int id=(k+rep)%2;
             fill(c.out.begin(),c.out.end(),INT64_MIN);
@@ -96,9 +96,10 @@ int main(){
                 assert(!rc);
             }
             times[id]=chrono::duration<double,micro>(Clock::now()-start).count();
+            if(id)default_used=used;
             c.check();
         }
-        printf("series,%d,%d,%d,0,0,%.3f,%.3f,%u,0\n",n,op,rep,times[0],times[1],team==1?1:me032m_selected());
+        printf("series,%d,%d,%d,0,0,%.3f,%.3f,%u,0\n",n,op,rep,times[0],times[1],default_used);
     }
  }
  size_t before=me032m_workspace(team,1),after=me032m_workspace(team,0);
@@ -114,9 +115,9 @@ int main(){
     for(int op:{0,1,2}){
         Case c(n,op,1);
         assert(!me032l_begin(n,4,nullptr));
-        c.data(n+510000+op);c.call(true,4,used);
+        c.data(n+610000+op);c.call(true,4,used);
         for(int r=-1;r<4;r++){
-            if(r==2)c.data(n+550000+op);
+            if(r==2)c.data(n+650000+op);
             double m=0,h=0;
             for(int k=0;k<2;k++){
                 if((k+r+1)%2==0){m=c.call(true,4,used);assert(used==1);}

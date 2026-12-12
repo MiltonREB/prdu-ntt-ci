@@ -22,4 +22,4 @@ for n in (256,2048,16384,65536):
         rows=[r for r in data if r['kind']=='series' and int(r['n'])==n and int(r['op'])==op]
         assert sorted(int(r['round']) for r in rows)==list(range(4))
         gains=[100*(1-float(r['M_us'])/float(r['four_us'])) for r in rows]
-        print('series',n,op,'NA',round(median(rows,'M_us'),3),'NA',round(st.median(gains),3),'NA','NA','NA','NA',sep=',')
+        print('series',n,op,rows[0]['selected'],round(median(rows,'M_us'),3),'NA',round(st.median(gains),3),'NA','NA','NA','NA',sep=',')
