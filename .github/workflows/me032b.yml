@@ -61,6 +61,17 @@ jobs:
             cp overlap.csv ../reports/
             python3 analyze.py > /dev/null
           fi
+      - name: Experimental A and J standalone (independent of EA03B qualification)
+        shell: bash
+        run: |
+          cd ME032B
+          g++ -O3 -std=c++17 ../me032b/native.cpp -Ldeps/build -l:oracle.so -ldl -Wl,-rpath,'$ORIGIN/deps/build' -o native
+          python3 -c 'import os; os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});os.execl("./native","native")' | tee ../reports/native.csv
+          mkdir standalone
+          cp timing.csv standalone/
+          cp ../reports/native.csv standalone/overlap.csv
+          python3 analyze.py standalone > /dev/null 2> ../reports/native-summary.txt
+          cat ../reports/native-summary.txt | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
