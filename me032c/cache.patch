@@ -1,0 +1,71 @@
+--- me032.cpp
++++ me032c.cpp
+@@ -10,6 +10,17 @@
+     explicit Cache(size_t n):plan(n,1),a(n){}
+ };
+ thread_local std::unique_ptr<Cache> cache;
++// Stage h starts at h-1 for every extent. Smaller transforms use a
++// prefix of the largest root and Shoup tables already built on this thread.
++Cache& acquire(size_t N){
++    if(!cache || cache->a.size()<N) cache=std::make_unique<Cache>(N);
++    if(cache->plan.n!=N){
++        cache->plan.n=N;
++        // N divides P-1. N * (P - (P-1)/N) = 1 mod P.
++        cache->plan.inv_n=P-((P-1)>>__builtin_ctzl(N));
++    }
++    return *cache;
++}
+ bool separate(uintptr_t a,size_t n,uintptr_t b,size_t m){
+     return a<b ? b-a>=n : a-b>=m;
+ }
+@@ -38,11 +49,11 @@
+     if(nz<=n/2 || peak*peak>half/int64_t(n)) return fallback();
+     try {
+         size_t N=fft_size(int(n));
+-        if(!cache || cache->plan.n!=N) cache=std::make_unique<Cache>(N);
+-        auto& a=cache->a;
+-        const auto& plan=cache->plan;
++        auto& state=acquire(N);
++        auto& a=state.a;
++        const auto& plan=state.plan;
+         for(size_t i=0;i<n;i++) a[i]=uint32_t(x[i]<0?x[i]+P:x[i]);
+-        std::fill(a.begin()+n,a.end(),0);
++        std::fill(a.begin()+n,a.begin()+N,0);
+         plan.dif(a,1);
+         a[0]=mul(a[0],a[0]);
+         a[1]=mul(a[1],a[1]);
+@@ -101,16 +112,16 @@
+     try {
+         size_t N=1;
+         while(N<c) N*=2;
+-        if(!cache || cache->plan.n!=N) cache=std::make_unique<Cache>(N);
+-        auto& a=cache->a;
+-        auto& b=cache->b;
+-        b.resize(N);
++        auto& state=acquire(N);
++        auto& a=state.a;
++        auto& b=state.b;
++        if(b.size()<N) b.resize(N);
+         auto encode=[](int64_t val){return uint32_t(val<0?val+P:val);};
+         for(size_t i=0;i<n;i++) a[i]=encode(x[cross?n-1-i:i]);
+         for(size_t i=0;i<m;i++) b[i]=encode(y[i]);
+-        std::fill(a.begin()+n,a.end(),0);
+-        std::fill(b.begin()+m,b.end(),0);
+-        const auto& plan=cache->plan;
++        std::fill(a.begin()+n,a.begin()+N,0);
++        std::fill(b.begin()+m,b.begin()+N,0);
++        const auto& plan=state.plan;
+         plan.dif(a,1);
+         plan.dif(b,1);
+         products8(a.data(),b.data(),a.data(),N);
+@@ -135,3 +146,10 @@
+ API int me032_cross(const int64_t* a,size_t n,const int64_t* b,size_t m,int64_t* o,size_t c,uint32_t p,uint32_t opt,uint32_t* r) noexcept {
+     return pair_transform(true,me031_cross,a,n,b,m,o,c,p,opt,r);
+ }
++
++// Retained array payload only, excluding allocator and object metadata.
++API size_t me032_cache_bytes() noexcept {
++    if(!cache) return 0;
++    return sizeof(uint32_t)*((cache->a.size()-1)*(1+int(cache->plan.simd))
++                            +cache->a.capacity()+cache->b.capacity());
++}
