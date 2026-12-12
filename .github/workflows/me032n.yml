@@ -1,0 +1,44 @@
+name: ME032N internal parallel NTT
+on:
+  push:
+    branches: [ci/me032n-linux]
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [run1, run2, run3, avx2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      OMP_NUM_THREADS: '4'
+      OMP_WAIT_POLICY: PASSIVE
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: atcoder/ac-library
+          ref: d8ca7f26686f6c78d15d13ca438ea866526e87fb
+          path: acl
+          persist-credentials: false
+      - name: Verify against ACL and compare teams
+        shell: bash
+        run: |
+          mkdir -p reports
+          (echo "$GITHUB_SHA"; lscpu; g++ --version; uname -a) > reports/host.txt
+          grep -m1 'model name' /proc/cpuinfo
+          grep -qw avx2 /proc/cpuinfo
+          bash me032n/run.sh "${{ matrix.replica }}"
+          echo '~~~csv' >> "$GITHUB_STEP_SUMMARY"
+          cat reports/summary.csv >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: me032n-${{ matrix.replica }}
+          path: reports/
+          retention-days: 14
