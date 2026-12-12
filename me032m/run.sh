@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+echo "735b19ab3cf1818f6aae4e0e6a93b5355999ef9d51bc8eec40cef747e4aaabd1  me032b/me032b.zip" | sha256sum -c -
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p reports
+out=$(realpath reports)
+src=$(realpath me032j)
+auto=$(realpath me032k)
+prev=$(realpath me032i)
+acl=$(realpath acl)
+unzip -q me032b/me032b.zip -d "$work"
+cd "$work/ME032B"
+sha256sum -c SHA256SUMS > "$out/manifest.txt"
+patch -o me032c.cpp me032.cpp < "$src/../me032c/cache.patch"
+patch -o me032e.cpp me032c.cpp < "$src/../me032e/shared.patch"
+flags=(-O3 -std=c++17 -fopenmp -Ideps -I. -Wl,-rpath,'$ORIGIN:$ORIGIN/deps/build' -L. -Ldeps/build)
+(cd "$acl" && sha256sum -c "$src/../me032f/acl.sha256") > "$out/acl.log"
+g="$src/../me032g"
+patch -o me032g_core.cpp me032e.cpp < "$g/extent.patch"
+sed -i 's/>65536/>4194304/g' me032g_core.cpp
+sed 's/n>65536/n>4194304/' "$g/me032g.cpp" > me032g.cpp
+cp "$g/me032g.h" .
+sed 's/me032g/me032h/g;s/GResult/HResult/g;s/G_AUTO/H_AUTO/g;s/G_CROSS/H_CROSS/g;s/G_POLY/H_POLY/g' me032g.h > me032h.h
+sed 's/me032g/me032h/g;s/GResult/HResult/g' me032g.cpp > me032h.cpp
+sed 's/me032g/me032h/g' "$g/g.map" > h.map
+cp "$src/../me032h/wide.inc" deps/
+patch -o deps/n0921h.inc deps/n0921.inc < "$src/../me032h/stage.patch"
+sed 's/n0921.inc/n0921h.inc/' me032g_core.cpp > me032h_core.cpp
+mode=()
+cp "$prev/lanes.inc" deps/
+patch -o deps/n0921i.inc deps/n0921h.inc < "$prev/lanes.patch"
+python3 "$prev/generate.py"
+cp "$src/fast.inc" .
+python3 "$src/generate.py"
+srcM=$(realpath "$auto/../me032m")
+cp "$g/g.map" .
+python3 "$srcM/cache.py"
+for tag in g k p; do
+  g++ "${flags[@]}" -fPIC -shared "me032${tag}_core.cpp" "me032${tag}.cpp" -lme031 -Wl,--version-script="$tag.map" -o "libme032$tag.so"
+done
+if [[ ${1:-} == avx2 ]]; then mode=(-DFORCE_G); fi
+g++ "${flags[@]}" "${mode[@]}" -fPIC -shared "$prev/selector.cpp" -lme032g -lme032p -o libme032i.so
+g++ "${flags[@]}" -fPIC -shared "$src/selector.cpp" -lme032k -lme032i -o libme032j.so
+cp "$auto/me032k_auto.h" .
+g++ "${flags[@]}" -fPIC -shared "$auto/adaptive.cpp" -lme032j -lme032i -o libme032k_auto.so
+srcL=$(realpath "$auto/../me032l")
+cp "$srcL/me032l.h" .
+key=$(sha256sum libme032{g,p,k,i,j}.so "$srcL/online.cpp" me032l.h | cut -d' ' -f1 | sha256sum | cut -d' ' -f1)
+g++ "${flags[@]}" -DBUILD_KEY=\"$key\" -fPIC -shared "$srcL/online.cpp" -lme032j -lme032i -o libme032l.so
+cp "$srcM/me032m.h" .
+g++ "${flags[@]}" -fPIC -shared "$srcM/workers.cpp" -lme032l -lme032g -lme032p -lme032k -o libme032m.so
+extra=()
+if [[ -n ${HEXL_DIR:-} ]]; then
+  extra=(-DEXTERNAL -I"$HEXL_DIR/include" -L"$HEXL_DIR/lib" -lhexl)
+  export LD_LIBRARY_PATH="$HEXL_DIR/lib:${LD_LIBRARY_PATH:-}"
+fi
+g++ "${flags[@]}" -mavx2 -I"$acl" "$srcM/bench.cpp" -lme032m -lme032l -lme032i "${extra[@]}" -o bench
+./bench > "$out/raw.csv" 2> "$out/checks.log" || { cat "$out/checks.log"; exit 1; }
+cat "$out/checks.log"
+python3 "$srcM/summary.py" "$out/raw.csv" | tee "$out/summary.csv"
+
+dest="$out/ME032M"
+mkdir -p "$dest"
+cp -r deps me032.h libme032{g,p,k,i,j}.so me032{g,p,k,i,j}.h me032{g,p,k}.cpp me032{g,p,k}_core.cpp "$prev/selector.cpp" g.map p.map k.map fast.inc "$dest/"
+cp "$src/selector.cpp" "$dest/selector_j.cpp"
+cp "$srcM/README.md" "$srcM/workers.cpp" me032m.h libme032m.so "$srcL/online.cpp" libme032l.so me032l.h "$auto/adaptive.cpp" me032k_auto.h libme032k_auto.so "$dest/"
+(cd "$dest" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > ../i.sha256 && mv ../i.sha256 SHA256SUMS && sha256sum -c SHA256SUMS >/dev/null)
