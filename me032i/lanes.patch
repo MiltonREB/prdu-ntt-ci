@@ -1,0 +1,34 @@
+--- n0921h.inc
++++ n0921i.inc
+@@ -114,6 +114,7 @@
+ #endif
+ 
+ #include "wide.inc"
++#include "lanes.inc"
+ struct Plan {
+  size_t n; std::unique_ptr<uint32_t[]> roots, quot; uint32_t inv_n; bool simd;
+  explicit Plan(size_t size,int threads):n(size),roots(new uint32_t[size-1]),quot(supports()?new uint32_t[size-1]:nullptr),inv_n(power(uint32_t(size),P-2)),simd(supports()) {
+@@ -174,8 +175,21 @@
+    }
+   }
+  }
+- void dif(std::vector<uint32_t>& a,int threads) const {size_t len=n;unsigned levels=0;for(size_t k=n;k>1;k>>=1)++levels;if(levels&1){stage(a,n/2,true,false,threads);len/=2;}for(;len>=4;len/=4)stage(a,len/4,true,true,threads);}
+- void dit(std::vector<uint32_t>& a,int threads) const {size_t h=1;for(;4*h<=n;h*=4)stage(a,h,false,true,threads);if(h<n)stage(a,h,false,false,threads);}
++ void dif(std::vector<uint32_t>& a,int threads) const {size_t len=n;unsigned levels=0;for(size_t k=n;k>1;k>>=1)++levels;if(levels&1){stage(a,n/2,true,false,threads);len/=2;}
++#if AVX
++  if(n>=32 && simd && __builtin_cpu_supports("avx512f")){
++    for(;len>16;len/=4)stage(a,len/4,true,true,threads);
++    h512::block16<true>(a.data(),n,roots.get(),quot.get());return;
++  }
++#endif
++  for(;len>=4;len/=4)stage(a,len/4,true,true,threads);}
++ void dit(std::vector<uint32_t>& a,int threads) const {size_t h=1;
++#if AVX
++  if(n>=32 && simd && __builtin_cpu_supports("avx512f")){
++    h512::block16<false>(a.data(),n,roots.get(),quot.get());h=16;
++  }
++#endif
++  for(;4*h<=n;h*=4)stage(a,h,false,true,threads);if(h<n)stage(a,h,false,false,threads);}
+ 
+ };
+ static size_t fft_size(int length){size_t n=1;while(n<size_t(2)*length-1)n<<=1;return n;}
