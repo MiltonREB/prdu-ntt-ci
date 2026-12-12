@@ -1,7 +1,7 @@
 name: PRL-06 Unified NTT commercial validation
 on:
   push:
-    branches: [release/prl06-unified]
+    branches: [release/prl06-unified, v2/j-backend]
     paths: ['archive/**', 'prl/**', 'sdk/**', '.github/workflows/prl-06.yml']
   workflow_dispatch:
 permissions:
