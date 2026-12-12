@@ -1,1 +1,1 @@
-{ global: me032o_batch; me032o_block; me032o_workspace; local: *; };
+{ global: me032o_compact; me032o_batch; me032o_block; me032o_workspace; local: *; };
