@@ -65,9 +65,10 @@ int main(){
     fprintf(stderr,"CPUS=%d backend=%d\n",omp_get_num_procs(),me032i_backend());
     unsigned used=0;
     assert(me032o_block(300)==1);
+    assert(me032o_compact(2)==1);
     int blocks[]={0,1024,4096,16384};
     for(int n:{65537,131073,65536})for(int count:{1,2,3,4,5})for(int op=0;op<3;op++){
-        Case c(n,op,count);c.data(920000+n+count*100+op);
+        Case c(n,op,count);c.data(950000+n+count*100+op);
         for(int block:blocks)for(unsigned cap:{2u,4u}){
             assert(!me032o_block(block));
             fill(c.out.begin(),c.out.end(),INT64_MIN);
@@ -83,10 +84,10 @@ int main(){
         }
     }
     fprintf(stderr,"PASS boundary=360 partial=9\n");
-    puts("n,rows,op,seed,round,N_us,O1024_us,O4096_us,O16384_us,HEXL_us,N_workers,O_workers,O_bytes");
+    puts("n,rows,op,seed,round,N_us,O1024_us,O4096_us,O16384_us,HEXL_us,N_workers,O_workers,O_bytes,auto_us");
     for(int n:{65536,262144,1048576,4194304})for(int count:{1,2,3,4,8}){
         if((n==4194304 && count>1)||(n==1048576 && count>4))continue;
-        int methods=4;
+        int methods=5;
 #ifdef EXTERNAL
         vector<unique_ptr<External>> ext;
         if(count>=4 && (P-1)%(4LL*n)==0){
@@ -98,20 +99,21 @@ int main(){
         for(int op:{0,1,2}){
             Case c(n,op,count);
             for(int seed=0;seed<2;seed++){
-                c.data(1480000+10*n+count*100+op*10+seed);
+                c.data(1680000+10*n+count*100+op*10+seed);
                 unsigned nw=0,ow=0;
                 for(int k=-1;k<methods;k++){
-                    double times[5]{};
+                    double times[6]{};
                     for(int i=0;i<methods;i++){
                         int id=(k+seed+(seed?methods-i:i)+methods)%methods;
                         fill(c.out.begin(),c.out.end(),INT64_MIN);
-                        if(id<4)assert(!me032o_block(blocks[id]));
+                        assert(!me032o_compact(id>=1 && id<=3));
+                        assert(!me032o_block(id<4?blocks[id]:0));
                         auto start=Clock::now();
-                        if(id<4){
+                        if(id<5){
                             auto fn=id?me032o_batch:me032n_batch;
                             int rc=fn(op,n,count,c.a.data(),op?c.b.data():nullptr,c.out.data(),c.result.data(),4,&used);
                             assert(!rc);
-                            if(id)ow=used;else nw=used;
+                            if(id){assert(used==4);ow=used;}else nw=used;
                         }
 #ifdef EXTERNAL
                         else{
@@ -127,8 +129,8 @@ int main(){
                         c.check();
                     }
                     assert(ow==4);
-                    if(k>=0)printf("%d,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%u,%u,%zu\n",
-                        n,count,op,seed,k,times[0],times[1],times[2],times[3],times[4],nw,ow,me032o_workspace(0));
+                    if(k>=0)printf("%d,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%u,%u,%zu,%.3f\n",
+                        n,count,op,seed,k,times[0],times[1],times[2],times[3],times[5],nw,ow,me032o_workspace(0),times[4]);
                 }
                 fflush(stdout);
             }

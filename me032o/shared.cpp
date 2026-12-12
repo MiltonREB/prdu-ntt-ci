@@ -5,6 +5,7 @@
 namespace {
 #include "team.inc"
 thread_local size_t override_block=0;
+thread_local bool compact=false;
 struct Arena {
     Plan plan;
     size_t span,groups;
@@ -69,6 +70,10 @@ struct Job {
     }
 };
 }
+extern "C" int me032o_compact(int enable){
+    if(enable!=0 && enable!=1)return 1;
+    compact=enable;return 0;
+}
 extern "C" int me032o_block(unsigned p){
     if(p && p!=1024 && p!=4096 && p!=16384)return 1;
     override_block=p;return 0;
@@ -81,7 +86,7 @@ extern "C" size_t me032o_workspace(int release){
 extern "C" int me032o_batch(unsigned op,size_t n,size_t count,const int64_t* x,
  const int64_t* y,int64_t* out,IResult* rows,unsigned workers,unsigned* used){
     auto fallback=[&](){return me032n_batch(op,n,count,x,y,out,rows,workers,used);};
-    if(n<65536 || n>4194304 || !count || count>65536 || op>2 ||
+    if((count>=8 && !compact) || n<65536 || n>4194304 || !count || count>65536 || op>2 ||
        (workers!=2 && workers!=4) || omp_in_parallel() || omp_get_num_procs()<2 || !supports())
         return fallback();
     size_t c=2*n-1;
