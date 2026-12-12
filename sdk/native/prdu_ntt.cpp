@@ -327,7 +327,7 @@ int prdu_engine_correlate(prdu_engine* engine, const uint8_t* bits,
 
         const size_t transform = transform_size(input_length);
         const bool single_mode = mode == PRDU_MODE_SINGLE;
-        Backend backend = engine->candidate_j_ready ? Backend::n093j : Backend::n093;
+        Backend backend = Backend::n093;
         if (single_mode) {
             backend = Backend::n0921;
         } else if (mode == PRDU_MODE_WORKSPACE) {
@@ -336,9 +336,14 @@ int prdu_engine_correlate(prdu_engine* engine, const uint8_t* bits,
             const auto selected = engine->auto_policy.find(
                 policy_key(transform, engine->threads));
             backend = selected == engine->auto_policy.end()
-                ? (transform <= 8192 ? Backend::n089
-                   : (engine->candidate_j_ready ? Backend::n093j : Backend::n093))
+                ? (transform <= 8192 ? Backend::n089 : Backend::n093)
                 : selected->second;
+            // El candidato J solo sustituye a n093: en las longitudes donde la
+            // politica entrenada elige n089, n0921 o el workspace, se respeta esa
+            // decision. En la campana v2 sustituir todo empeoro 4096 con un hilo.
+            if (backend == Backend::n093 && engine->candidate_j_ready) {
+                backend = Backend::n093j;
+            }
         }
         if (single_mode) {
             ++engine->single_calls;
