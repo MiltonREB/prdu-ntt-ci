@@ -43,7 +43,7 @@ int main(int argc,char**argv){
  return 2;
 #endif
  }else if(!ref){
- assert(__builtin_cpu_supports("avx512ifma") && __builtin_cpu_supports("avx512f"));
+ force_avx2=!( __builtin_cpu_supports("avx512ifma") && __builtin_cpu_supports("avx512f") ) || getenv("F_AVX2");
  plan=make_unique<Plan>(n,t);if(inv)back=make_unique<Plan>(n,t,true);
  }
  double prep=us(start);long planned=rss();
@@ -80,7 +80,7 @@ int main(int argc,char**argv){
  }else{
  fillin(a,b,op);plan->dif(a,t);plan->dif(b,t);
  #pragma omp parallel for num_threads(t) if(t>1)
- for(size_t j=0;j<n;j+=4096)h512::products_ifma(a.data()+j,b.data()+j,min(size_t(4096),n-j));
+ for(size_t j=0;j<n;j+=4096)if(force_avx2)products8(a.data()+j,b.data()+j,a.data()+j,min(size_t(4096),n-j));else h512::products_ifma(a.data()+j,b.data()+j,min(size_t(4096),n-j));
  (inv?back:plan)->dit(a,t);
  if(!inv&&!fusion)reverse(a.begin()+1,a.end());
  uint32_t w=plan->inv_n;
