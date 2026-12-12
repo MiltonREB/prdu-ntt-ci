@@ -1,0 +1,46 @@
+--- me032e.cpp
++++ me032g_core.cpp
+@@ -71,11 +71,11 @@
+ API void me032_release() noexcept {cache.reset();}
+ API int me032_auto(const int64_t* x,size_t n,int64_t* y,size_t c,
+                    uint32_t policy,uint32_t consent,uint32_t* route) noexcept {
+-    auto fallback=[&](){return me031_auto(x,n,y,c,policy,consent,route);};
++    auto fallback=[&](){if(n>4096)return int(ME01_RANGE);return me031_auto(x,n,y,c,policy,consent,route);};
+ #ifndef ME032_TEST_SCALAR
+     if(!supports()) return fallback();
+ #endif
+-    if(policy!=1 || consent!=1 || n<256 || n>4096 || c!=2*n-1 ||
++    if(policy!=1 || consent!=1 || n<256 || n>65536 || c!=2*n-1 ||
+        !x || !y || !route || me031_version()!=0x30100) return fallback();
+     auto u=uintptr_t(x),v=uintptr_t(y),r=uintptr_t(route);
+     if(u%8 || v%8 || r%4 || u>UINTPTR_MAX-8*n || v>UINTPTR_MAX-8*c ||
+@@ -84,7 +84,7 @@
+     constexpr int64_t half=(P-1)/2;
+     size_t nz=0;
+     int64_t peak=scan(x,n,nz);
+-    if(!peak || nz<=n/2 || peak*peak>half/int64_t(n)) return fallback();
++    if((n<=4096 && (!peak || nz<=n/2)) || (!peak && nz) || peak*peak>half/int64_t(n)) return fallback();
+     try {
+         size_t N=fft_size(int(n));
+         auto& state=acquire(N);
+@@ -125,9 +125,9 @@
+ using Binary=decltype(me031_poly);
+ int pair_transform(bool cross,Binary* original,const int64_t* x,size_t n,
+     const int64_t* y,size_t m,int64_t* out,size_t c,uint32_t p,uint32_t opt,uint32_t* route) noexcept {
+-    auto fallback=[&](){return original(x,n,y,m,out,c,p,opt,route);};
++    auto fallback=[&](){if(n>4096 || m>4096)return int(ME01_RANGE);return original(x,n,y,m,out,c,p,opt,route);};
+ #if AVX
+-    if(!supports() || p!=1 || opt!=1 || n<256 || m<256 || n>4096 || m>4096 ||
++    if(!supports() || p!=1 || opt!=1 || n<256 || m<256 || n>65536 || m>65536 ||
+        c!=n+m-1 || !x || !y || !out || !route || me031_version()!=0x30100) return fallback();
+     auto u=uintptr_t(x),v=uintptr_t(y),w=uintptr_t(out),r=uintptr_t(route);
+     if(u%8 || v%8 || w%8 || r%4 || u>UINTPTR_MAX-8*n || v>UINTPTR_MAX-8*m ||
+@@ -138,7 +138,7 @@
+     constexpr int64_t half=(P-1)/2;
+     size_t nx=0,ny=0;
+     int64_t ax=scan(x,n,nx),ay=scan(y,m,ny);
+-    if(!ax || !ay || nx*ny<=n*m/4 || ax*ay>half/int64_t(std::min(n,m))) return fallback();
++    if((!ax && nx) || (!ay && ny) || (n<=4096 && m<=4096 && nx*ny<=n*m/4) || ax*ay>half/int64_t(std::min(n,m))) return fallback();
+     try {
+         size_t N=1;
+         while(N<c) N*=2;

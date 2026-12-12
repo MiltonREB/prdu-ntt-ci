@@ -1,0 +1,60 @@
+name: ME032G scaling and external libraries
+on:
+  push:
+    branches: [ci/me032g-linux]
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [scaling1, scaling2, external]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: atcoder/ac-library
+          ref: d8ca7f26686f6c78d15d13ca438ea866526e87fb
+          path: acl
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        if: matrix.replica == 'external'
+        with:
+          repository: IntelLabs/hexl
+          ref: f95acf1507b246946a34cda446f3a028fafb1c4b
+          path: hexl
+          persist-credentials: false
+      - name: Build HEXL and install FLINT
+        if: matrix.replica == 'external'
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libflint-dev libcpu-features-dev
+          cmake -S hexl -B hexl-build -DHEXL_TESTING=OFF -DHEXL_BENCHMARK=OFF -DHEXL_SHARED_LIB=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/hexl"
+          cmake --build hexl-build --target install -j2
+          echo "HEXL_DIR=$RUNNER_TEMP/hexl" >> "$GITHUB_ENV"
+      - name: Compare G with reference libraries
+        shell: bash
+        run: |
+          mkdir -p reports
+          (echo "$GITHUB_SHA"; lscpu; g++ --version; uname -a) > reports/host.txt
+          grep -m1 'model name' /proc/cpuinfo
+          grep -qw avx2 /proc/cpuinfo
+          if [[ "${{ matrix.replica }}" == external ]]; then dpkg-query -W libflint-dev libcpu-features-dev | tee -a reports/host.txt; fi
+          bash me032g/run.sh "${{ matrix.replica }}"
+          echo '~~~csv' >> "$GITHUB_STEP_SUMMARY"
+          cat reports/summary.csv >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: me032g-${{ matrix.replica }}
+          path: reports/
+          retention-days: 14
