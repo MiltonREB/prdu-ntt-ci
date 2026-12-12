@@ -1,0 +1,49 @@
+name: ME033A shared workspace and admission
+on:
+  push:
+    branches: [ci/me033a-linux]
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [run1, run2, run3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      OMP_NUM_THREADS: '4'
+      OMP_WAIT_POLICY: PASSIVE
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: atcoder/ac-library
+          ref: d8ca7f26686f6c78d15d13ca438ea866526e87fb
+          path: acl
+          persist-credentials: false
+      - name: Verify mixed sequences and adaptive caching
+        shell: bash
+        run: |
+          mkdir -p reports33A "$RUNNER_TEMP/ubuntu-sources"
+          for file in /etc/apt/sources.list.d/ubuntu*.sources /etc/apt/sources.list.d/ubuntu*.list; do
+            if [[ -f "$file" ]]; then cp "$file" "$RUNNER_TEMP/ubuntu-sources/"; fi
+          done
+          opts=(-o "Dir::Etc::sourceparts=$RUNNER_TEMP/ubuntu-sources" -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y libfftw3-dev python3-numpy
+          export PATH="/usr/bin:$PATH"
+          (echo "$GITHUB_SHA"; lscpu; g++ --version; uname -a; dpkg-query -W libfftw3-dev python3-numpy) > reports33A/host.txt
+          grep -m1 'model name' /proc/cpuinfo
+          grep -qw avx2 /proc/cpuinfo
+          bash me033a/run.sh "${{ matrix.replica }}"
+          sha256sum reports33A/metrics.csv
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: me033a-${{ matrix.replica }}
+          path: reports33A/
+          retention-days: 14

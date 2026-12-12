@@ -1,0 +1,9 @@
+# ME03.3A · Selección entre Z y la política de V
+
+Linux AVX2 con las dependencias de .github/workflows/me033a.yml. Desde la raíz ejecutar OMP_WAIT_POLICY=PASSIVE bash me033a/run.sh run1. Sin argumento se realiza la prueba reducida. Verificar con sha256sum -c SHA256SUMS en reports33A.
+
+me033a.h mantiene los argumentos y el límite de la copia por hilo de Z. Para una fila de producto o correlación entre 65536 y 4194304 elementos se usa un solo espacio de trabajo. Con copia activa se usa Z y con dos o cuatro trabajadores sin copia se aplica el algoritmo de selección de bloques PRDU_SPEED de V tomado de me032p/policy.cpp, cronometrando solo las llamadas sin copia. Con un solo trabajador se mantiene Z. El resto de las formas se delegan a V. me033a_vroute indica si se aplicó el selector de bloques de V en la última llamada especializada. me033a_clear libera la sesión.
+
+A (me033a_batch) admite la copia desde la primera llamada. D (me033a_delayed) espera una segunda muestra coincidente antes de guardarla. Alternar las dos funciones reinicia el historial. En ambas se compara el contenido completo antes de reutilizar una transformada. El límite y las cotas de magnitud se conservan de me032z. El selector no ajusta el número de hilos.
+
+Se usa el protocolo de me032z/README.md y me032y/README.md con nuevas semillas y un quinto patrón break (000000120120). routes empieza por r y codifica por llamada V para la política de V y Z para el resto de la ruta especializada. El motor V independiente sirve como referencia. Se miden producto y correlación cruzada en procesos aislados. Los vectores de entrada para la campaña de rendimiento contienen enteros de -10 a 10. FFTW Estimate y Measure reutilizan la última transformada y se incluye la planificación en la primera llamada. La planificación de Measure tiene un límite orientativo de un segundo por plan. Se registran tiempos individuales, tiempo total, CPU, RSS, aciertos y controles frente a ACL.
