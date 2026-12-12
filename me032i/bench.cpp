@@ -3,6 +3,7 @@
 #include <atcoder/convolution>
 #include <algorithm>
 #include <chrono>
+#include <memory>
 #include <random>
 #include <cassert>
 #include <cstdio>
@@ -54,12 +55,25 @@ int main(){
         unsigned used=0;IResult r{};int64_t a=1,b=0;
         assert(me032i_batch(0,4194305,1,&a,nullptr,&b,&r,1,&used)==1);
     }
+    {
+        constexpr int n=4194304;
+        V a(n,10),b(n,-10),out(2*n-1);
+        unsigned used=0;IResult row{};
+        for(int op=0;op<3;op++){
+            assert(!me032i_batch(op,n,1,a.data(),op?b.data():nullptr,out.data(),&row,1,&used));
+            for(int j=0;j<2*n-1;j++)assert(out[j]==(op?-100LL:100LL)*(n-abs(n-1-j)));
+        }
+        fprintf(stderr,"PASS triangular=25165821\n");
+    }
     puts("n,seed,round,G_ns,H_ns,variant_ns,I_ns,HEXL_ns");
     for(int n:{256,512,1024,2048,4096,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,4194304}){
         const int N=2*n,w=N-1;
         V a(n),b(n),ref(w),out(w);
 #ifdef EXTERNAL
-        intel::hexl::NTT hex(N,prime);
+        const bool compatible=(prime-1)%(2LL*N)==0;
+        std::unique_ptr<intel::hexl::NTT> hex;
+        if(compatible)hex=std::make_unique<intel::hexl::NTT>(N,prime);
+        else fprintf(stderr,"HEXL excluded n=%d N=%d: 2N does not divide p-1\n",n,N);
         std::vector<uint64_t> u(N),v(N);
 #endif
         int seeds=n<=65536?5:3;
@@ -86,19 +100,23 @@ int main(){
                 if(id==4){
                     for(int i=0;i<n;i++){u[i]=a[i]<0?a[i]+prime:a[i];v[i]=b[i]<0?b[i]+prime:b[i];}
                     std::fill(u.begin()+n,u.end(),0);std::fill(v.begin()+n,v.end(),0);
-                    hex.ComputeForward(u.data(),u.data(),1,1);hex.ComputeForward(v.data(),v.data(),1,1);
+                    hex->ComputeForward(u.data(),u.data(),1,1);hex->ComputeForward(v.data(),v.data(),1,1);
                     intel::hexl::EltwiseMultMod(u.data(),u.data(),v.data(),N,prime,1);
-                    hex.ComputeInverse(u.data(),u.data(),1,1);
+                    hex->ComputeInverse(u.data(),u.data(),1,1);
                     for(int i=0;i<w;i++)out[i]=int64_t(u[i])-(u[i]>prime/2?prime:0);
                 }
 #endif
                 double ns=elapsed(t);
-                assert(!rc && a==savedA && b==savedB && out==ref);
+                if(rc || a!=savedA || b!=savedB || out!=ref){
+                    auto j=std::mismatch(out.begin(),out.end(),ref.begin()).first-out.begin();
+                    fprintf(stderr,"FAIL id=%d n=%d seed=%d rc=%d index=%ld\n",id,n,seed,rc,long(j));
+                    abort();
+                }
                 if(id!=4)assert(used==1 && (id>=2?row.route:id?h.route:g.route)==322);
                 checked+=ref.size();return ns;
             };
 #ifdef EXTERNAL
-            constexpr int engines=5;
+            const int engines=compatible?5:4;
 #else
             constexpr int engines=4;
 #endif
