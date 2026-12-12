@@ -109,6 +109,23 @@ def make_config(selection, requested, routed, effective, selected):
     }
 
 
+def reset_affinity():
+    """Devuelve el proceso a la máscara con la que arrancó.
+
+    El router de hilos deduce la elegibilidad de la máquina desde la afinidad del
+    proceso. Si se le pasa la máscara de la prueba anterior, informa otra cosa y
+    la campaña lo rechaza por no coincidir con el entrenamiento congelado.
+    """
+    if sys.platform != "linux":
+        return
+    inicial = initial_affinity()
+    if inicial:
+        try:
+            os.sched_setaffinity(0, inicial)
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
 def apply_affinity(threads):
     """Fija el proceso a `threads` nucleos fisicos distintos y verifica la mascara.
 
@@ -509,6 +526,9 @@ def main():
         effective = selection["effective_threads"]
         selected = selection["selected"]
         for requested in selection["requested_caps"]:
+            # El router debe ver la máquina completa, no la afinidad de la
+            # configuración anterior.
+            reset_affinity()
             routed = json.loads(
                 subprocess.check_output([str(router), str(requested)], text=True)
             )

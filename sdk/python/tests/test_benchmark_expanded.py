@@ -549,3 +549,23 @@ class HistoricalCompatibilityTests(unittest.TestCase):
         phases["warm_samples"] = [1000]
         row = {"measurements_ns": {method: dict(phases) for method in METHODS}}
         self.assertFalse(valid_measurements(row))
+
+
+class AffinityIsolationTests(unittest.TestCase):
+    """La afinidad de una prueba no puede filtrarse al router de hilos."""
+
+    def test_affinity_does_not_leak_into_the_router(self):
+        from scripts.benchmark_expanded import apply_affinity, initial_affinity, reset_affinity
+        if sys.platform != "linux":
+            self.skipTest("afinidad medida en Linux")
+        inicial = sorted(initial_affinity())
+        apply_affinity(1)
+        ajustada = sorted(os.sched_getaffinity(0))
+        self.assertEqual(len(ajustada), 1)
+        reset_affinity()
+        self.assertEqual(sorted(os.sched_getaffinity(0)), inicial)
+
+    def test_reset_is_safe_without_affinity_support(self):
+        from scripts.benchmark_expanded import reset_affinity
+        with patch.object(sys, "platform", "win32"):
+            reset_affinity()  # no debe lanzar
