@@ -49,4 +49,4 @@ dest="$out/ME032I"
 mkdir -p "$dest"
 cp -r deps me032.h libme032{g,p,w,i}.so me032{g,p,w,i}.h me032{g,p,w}.cpp me032{g,p,w}_core.cpp "$src/selector.cpp" "$g/g.map" p.map w.map "$dest/"
 cp "$src/README.md" "$dest/"
-(cd "$dest" && find . -type f |sort|xargs sha256sum > ../i.sha256 && mv ../i.sha256 SHA256SUMS)
+(cd "$dest" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > ../i.sha256 && mv ../i.sha256 SHA256SUMS && sha256sum -c SHA256SUMS >/dev/null)
