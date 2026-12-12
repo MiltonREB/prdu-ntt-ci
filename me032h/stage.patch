@@ -1,0 +1,24 @@
+--- n0921.inc
++++ n0921h.inc
+@@ -113,6 +113,7 @@
+ static VEC void norm(uint32_t* a,size_t n,uint32_t w){auto v=_mm256_set1_epi32(w),q=_mm256_set1_epi32(uint32_t((uint64_t(w)<<32)/P));for(size_t j=0;j<n;j+=8)st(a+j,mulv(ld(a+j),v,q));}
+ #endif
+ 
++#include "wide.inc"
+ struct Plan {
+  size_t n; std::unique_ptr<uint32_t[]> roots, quot; uint32_t inv_n; bool simd;
+  explicit Plan(size_t size,int threads):n(size),roots(new uint32_t[size-1]),quot(supports()?new uint32_t[size-1]:nullptr),inv_n(power(uint32_t(size),P-2)),simd(supports()) {
+@@ -136,6 +137,13 @@
+   }
+  }
+  void stage(std::vector<uint32_t>& a,size_t h,bool forward,bool four,int threads) const {
++#if AVX && !defined(ME032H_AVX2_ONLY)
++  if(threads==1 && simd && __builtin_cpu_supports("avx512f")){
++    if(forward)h512::stage<true>(a.data(),n,h,four,roots.get(),quot.get());
++    else h512::stage<false>(a.data(),n,h,four,roots.get(),quot.get());
++    return;
++  }
++#endif
+   auto add=[](uint32_t x,uint32_t y){uint32_t z=x+y;return z>=P?z-P:z;};
+   auto sub=[](uint32_t x,uint32_t y){return x>=y?x-y:x+P-y;};
+   const size_t stride=(four?4:2)*h,tile=std::min(h,size_t(2048)),tiles=h/tile,tasks=(n/stride)*tiles;
