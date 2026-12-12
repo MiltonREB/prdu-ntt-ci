@@ -1,0 +1,11 @@
+# ME03.2W · selección y espectro reutilizable
+
+Desde la raíz en Linux AVX2 con ACL y dependencias de .github/workflows/me032w.yml, ejecutar OMP_WAIT_POLICY=PASSIVE bash me032w/run.sh run1. Sin argumento se ejecuta una prueba local reducida. Verificar en reportsW con sha256sum -c SHA256SUMS. Mantener las bibliotecas con deps/build.
+
+me032w_batch usa el contrato por lotes de V. Para n=131072 y hasta tres filas elige U. Entre 65536 y 131072 con cuatro o más filas usa T. En el resto usa V. Es una regla experimental sin garantía de mejora. Se contrasta con U, UA, V y VA en siete formas y tres operaciones por forma. Algunas rutas son idénticas y se miden en procesos separados.
+
+me032wf_batch recibe una fila para producto o correlación cruzada, 65536 a 4194304 enteros por entrada y límite de 1, 2 o 4 trabajadores. Conserva la transformada de la segunda entrada y una copia de sus valores por hilo llamador. Verifica longitud y contenido completo en cada llamada, incluso si se reutiliza la dirección. La primera entrada se recalcula siempre. me032w_hit devuelve 1 si se reutilizó el espectro en la última llamada completada. me032w_clear descarta la memoria de esta ruta en el hilo llamador. El control me032w0_batch ejecuta el mismo código con bloques de 4096 y sin reutilizar el espectro.
+
+El ensayo de entrada fija alterna tres primeras entradas, mantiene idéntica la segunda y contrasta ambas operaciones en dos tamaños y tres presupuestos de CPU. Los controles cambian un coeficiente de la segunda entrada en la misma dirección y verifican invalidación y aciertos. FFTW reutiliza también la segunda transformada, con comprobación completa. FFTE usa FFTW_ESTIMATE y FFTM usa FFTW_MEASURE con límite orientativo de un segundo por plan. used indica hilos solicitados a FFTW. Todos los resultados se cotejan con ACL y siete coeficientes por fila se revisan por suma directa. FFTW redondea desde doble precisión.
+
+Cada medición tiene 12 llamadas en proceso aislado. La mediana en caliente y CPU se toman de las últimas cinco. La primera incluye preparación de planes y el tiempo acumulado excluye validación. La CPU suma hilos y el RSS máximo incluye todo el proceso. Los casos con entrada fija son independientes de la prueba del selector.
