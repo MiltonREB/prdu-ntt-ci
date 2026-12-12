@@ -49,11 +49,20 @@ struct Case{
     check();return us;
  }
 };
-int main(){
+int main(int argc,char** argv){
  omp_set_dynamic(0);
  int cpus=omp_get_num_procs();
  unsigned team=cpus>=4?4:cpus>=2?2:1,used=0;
  fprintf(stderr,"CPUS=%d backend=%d team=%u\n",cpus,me032i_backend(),team);
+ if(argc==2){
+    unsigned expected=cpus<2?1:(me032i_backend() && argv[1][0]=='P'?1:2);
+    for(int op=0;op<3;op++){
+        Case c(256,op,8);c.data(951+op);c.call(true,4,used);
+        assert(used==expected);
+    }
+    fprintf(stderr,"POLICY %s workers=%u PASS\n",argv[1],used);
+    return 0;
+ }
  puts("kind,n,op,round,one_us,two_us,four_us,M_us,selected,HEXL_us");
  for(int n:{256,2048,16384,65536})for(int op:{0,1,2}){
     Case c(n,op,8);
@@ -67,7 +76,7 @@ int main(){
     }
     if(team>1)assert(me032m_selected());
     for(int r=0;r<8;r++){
-        if(r%4==0)c.data(n+410000+op+10*r);
+        if(r%4==0)c.data(n+420000+op+10*r);
         double times[4]{};
         unsigned selected=0;
         for(int i=0;i<=options;i++){
@@ -83,7 +92,7 @@ int main(){
     }
     // Independent end-to-end series, alternating which method goes first.
     for(int rep=0;rep<4;rep++){
-        c.data(n+780000+op+rep*10);
+        c.data(n+880000+op+rep*10);
         double times[2]{};unsigned default_used=0;
         for(int k=0;k<2;k++){
             int id=(k+rep)%2;
@@ -115,9 +124,9 @@ int main(){
     for(int op:{0,1,2}){
         Case c(n,op,1);
         assert(!me032l_begin(n,4,nullptr));
-        c.data(n+610000+op);c.call(true,4,used);
+        c.data(n+620000+op);c.call(true,4,used);
         for(int r=-1;r<4;r++){
-            if(r==2)c.data(n+650000+op);
+            if(r==2)c.data(n+660000+op);
             double m=0,h=0;
             for(int k=0;k<2;k++){
                 if((k+r+1)%2==0){m=c.call(true,4,used);assert(used==1);}

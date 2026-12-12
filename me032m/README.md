@@ -1,10 +1,10 @@
-# ME03.2M revisión 2 experimental
+# ME03.2M revisión 3 experimental
 
 Linux x86-64 AVX2. Preparar acl y opcionalmente HEXL como en .github/workflows/me032m.yml y ejecutar OMP_WAIT_POLICY=PASSIVE bash me032m/run.sh desde la raíz limpia. El argumento avx2 fuerza G. En reports/ME032M verificar sha256sum -c SHA256SUMS. Mantener las bibliotecas y deps/build juntas. Incluir me032m.h y enlazar con -lme032m. El contrato de entradas y precisión sigue el de L e I.
 
 ## Lotes
 
-me032m_batch recibe el máximo de trabajadores. Se distribuyen filas independientes. Por defecto usa un trabajador en 8 filas de 256 con AVX512F y el criterio de L en los demás casos. Esta decisión se basa en la campaña 48932492523 con OMP_WAIT_POLICY=PASSIVE. Para habilitar el aprendizaje experimental en el hilo llamar a me032m_learn(). me032m_reset() restaura el modo predeterminado. Solo aprende para lotes con al menos cuatro filas, 256 elementos por fila y 2048 en total. Cuatro trabajadores requieren ocho filas y 16384 elementos en total. Solo se usan opciones compatibles con la CPU y el máximo solicitado. Para otras configuraciones se delega en L, incluido el aprendizaje individual de productos si se inició con me032l_begin.
+me032m_batch recibe el máximo de trabajadores. Se distribuyen filas independientes. Por defecto usa un trabajador en 8 filas de 256 con AVX512F, OMP_WAIT_POLICY=PASSIVE explícito al iniciar y GOMP_SPINCOUNT sin definir. Usa el criterio de L en los demás casos. Esta decisión se basa en la campaña 48932492523 con OMP_WAIT_POLICY=PASSIVE. Para habilitar el aprendizaje experimental en el hilo llamar a me032m_learn(). me032m_reset() restaura el modo predeterminado. Solo aprende para lotes con al menos cuatro filas, 256 elementos por fila y 2048 en total. Cuatro trabajadores requieren ocho filas y 16384 elementos en total. Solo se usan opciones compatibles con la CPU y el máximo solicitado. Para otras configuraciones se delega en L, incluido el aprendizaje individual de productos si se inició con me032l_begin.
 
 El selector guarda por hilo una configuración de operación, longitud, cantidad de filas y opciones de paralelismo. Cuenta seis usos de cada opción en orden rotado y descarta el primero. Para subir de uno a dos o cuatro trabajadores exige al menos un 3 % de ahorro respecto al mejor tiempo mediano retenido. Cambiar de configuración elegible reinicia el aprendizaje. me032m_selected devuelve 0 si no hay una decisión guardada. Usar entradas homogéneas y reiniciar tras cambios de carga.
 

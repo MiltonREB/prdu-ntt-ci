@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <chrono>
 #include <omp.h>
+#include <cstdlib>
+#include <strings.h>
 extern "C" size_t m_g_workspace(int);
 extern "C" size_t m_p_workspace(int);
 extern "C" size_t m_k_workspace(int);
@@ -13,6 +15,11 @@ struct Policy {
 };
 thread_local Policy s;
 thread_local bool learning=false;
+// Read at library initialization, matching the OpenMP startup configuration.
+const bool passive=[]{
+    const char* policy=std::getenv("OMP_WAIT_POLICY");
+    return policy && !strcasecmp(policy,"passive") && !std::getenv("GOMP_SPINCOUNT");
+}();
 }
 extern "C" void me032m_reset(){s=Policy{};learning=false;}
 extern "C" void me032m_learn(){me032m_reset();learning=true;}
@@ -30,7 +37,7 @@ extern "C" size_t me032m_workspace(unsigned workers,int release){
 extern "C" int me032m_batch(unsigned op,size_t n,size_t count,const int64_t* a,
  const int64_t* b,int64_t* out,IResult* rows,unsigned workers,unsigned* used){
  if(!learning){
-    if(count==8 && n==256 && (workers==2 || workers==4) && me032i_backend())workers=1;
+    if(passive && count==8 && n==256 && (workers==2 || workers==4) && me032i_backend())workers=1;
     return me032l_batch(op,n,count,a,b,out,rows,workers,used);
  }
  if(count<4 || n<256 || n>4194304 || count>65536 || op>2 ||

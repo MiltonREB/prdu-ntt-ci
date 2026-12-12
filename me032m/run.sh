@@ -57,6 +57,10 @@ if [[ -n ${HEXL_DIR:-} ]]; then
   export LD_LIBRARY_PATH="$HEXL_DIR/lib:${LD_LIBRARY_PATH:-}"
 fi
 g++ "${flags[@]}" -mavx2 -I"$acl" "$srcM/bench.cpp" -lme032m -lme032l -lme032i "${extra[@]}" -o bench
+env -u OMP_WAIT_POLICY -u GOMP_SPINCOUNT ./bench default
+env -u GOMP_SPINCOUNT OMP_WAIT_POLICY=ACTIVE ./bench active
+env -u GOMP_SPINCOUNT OMP_WAIT_POLICY=PASSIVE ./bench PASSIVE
+env OMP_WAIT_POLICY=PASSIVE GOMP_SPINCOUNT=100 ./bench spin
 ./bench > "$out/raw.csv" 2> "$out/checks.log" || { cat "$out/checks.log"; exit 1; }
 cat "$out/checks.log"
 python3 "$srcM/summary.py" "$out/raw.csv" | tee "$out/summary.csv"

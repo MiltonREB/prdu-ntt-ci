@@ -36,8 +36,14 @@ jobs:
         if: matrix.replica != 'avx2'
         shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libcpu-features-dev
+          # libcpu-features-dev is in Ubuntu. Avoid unrelated vendor feeds.
+          mkdir -p "$RUNNER_TEMP/ubuntu-sources"
+          for file in /etc/apt/sources.list.d/ubuntu*.sources /etc/apt/sources.list.d/ubuntu*.list; do
+            if [[ -f "$file" ]]; then cp "$file" "$RUNNER_TEMP/ubuntu-sources/"; fi
+          done
+          opts=(-o "Dir::Etc::sourceparts=$RUNNER_TEMP/ubuntu-sources" -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y libcpu-features-dev
           cmake -S hexl -B hexl-build -DHEXL_TESTING=OFF -DHEXL_BENCHMARK=OFF -DHEXL_SHARED_LIB=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/hexl"
           cmake --build hexl-build --target install -j2
           echo "HEXL_DIR=$RUNNER_TEMP/hexl" >> "$GITHUB_ENV"
