@@ -107,3 +107,21 @@ with open(out/'metrics.csv','w') as file:
                 print('DATA '+line,flush=True)
             del ref
 print('PASS cases',len(cases)*3,'engines',len(methods),flush=True)
+
+import csv
+with (out/'metrics.csv').open() as f:
+    records=list(csv.DictReader(f))
+key=lambda r: tuple(int(r[k]) for k in ('n','rows','cap','op'))
+index={(key(r),r['engine']):r for r in records}
+assert len(index)==len(records)==len(cases)*3*len(methods)
+with (out/'paired.csv').open('w') as f:
+    writer=csv.writer(f)
+    writer.writerow(['set','mode','metric','pairs','wins','median_saving_pct','worst_pct'])
+    for group,shapes in [('previous',old),('reserved',new)]:
+        for name in ['Q0','Q1','Q2']:
+            for metric in ['median_us','cpu_us','peak_kib','total12_us']:
+                values=[100*(1-float(r[metric])/float(index[key(r),'P0'][metric]))
+                        for r in records if r['engine']==name and key(r)[:3] in shapes]
+                if values:
+                    writer.writerow([group,name,metric,len(values),sum(v>0 for v in values),
+                                     round(st.median(values),3),round(min(values),3)])

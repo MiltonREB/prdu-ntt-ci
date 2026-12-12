@@ -35,6 +35,7 @@ jobs:
           grep -qw avx2 /proc/cpuinfo
           bash me032q/run.sh "${{ matrix.replica }}"
           sha256sum reportsQ/metrics.csv
+          cat reportsQ/paired.csv
       - uses: actions/upload-artifact@v6
         if: always()
         with:
