@@ -3,6 +3,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -96,6 +99,19 @@ struct NativeApi {
 
 enum class Backend : uint8_t { n089, n0921, n093, n093_ws, n093j };
 
+
+// Modos de seleccion para la experimentacion de la v2. Por defecto el motor se
+// comporta como el release: usa la politica calibrada.
+enum class BackendMode { calibrated, fixed_small_ws, race };
+
+static BackendMode backend_mode() {
+    const char* value = std::getenv("PRDU_BACKEND_MODE");
+    if (!value) return BackendMode::calibrated;
+    if (std::strcmp(value, "fixed_ws") == 0) return BackendMode::fixed_small_ws;
+    if (std::strcmp(value, "race") == 0) return BackendMode::race;
+    return BackendMode::calibrated;
+}
+
 struct CachedPlan {
     Backend backend;
     void* pointer;
@@ -129,6 +145,7 @@ struct prdu_engine {
     std::mutex mutex;
     std::unordered_map<size_t, CachedPlan> plans;
     std::unordered_map<uint64_t, Backend> auto_policy;
+    std::unordered_map<uint64_t, Backend> race_choice;
     std::list<size_t> lru;
 };
 
@@ -232,6 +249,56 @@ static int execute_plan(prdu_engine* engine, Backend backend, const void* plan,
     return api.execute(plan, bits, length, output, engine->threads);
 }
 
+
+// Carrera secuencial: mide cada brazo disponible una vez, en el orden que toca,
+// y devuelve el mas rapido. Se ejecuta una sola vez por (transformada, hilos) y
+// el resultado se cachea por motor. Nunca en paralelo: con recursos justos una
+// carrera concurrente mide contencion, no rendimiento.
+static Backend race_backend(prdu_engine* engine, size_t input_length,
+                            const uint8_t* bits, uint32_t* output) {
+    const Backend arms[] = {Backend::n089, Backend::n0921, Backend::n093, Backend::n093_ws};
+    Backend best = Backend::n093;
+    double best_ns = 0.0;
+    bool have_best = false;
+    for (Backend arm : arms) {
+        if (arm == Backend::n093j && !engine->candidate_j_ready) continue;
+        void* plan = create_plan(engine, arm, input_length);
+        if (!plan) continue;
+        void* scratch = nullptr;
+        if (arm == Backend::n093_ws) {
+            scratch = engine->workspace_api.workspace_create(static_cast<int>(input_length));
+            if (!scratch) {
+                destroy_plan(engine, CachedPlan{arm, plan, nullptr, 0, 0});
+                continue;
+            }
+        }
+        const CachedPlan probe{arm, plan, scratch, 0, 0};
+        const int length = static_cast<int>(input_length);
+        // Tres repeticiones y se toma el minimo: una sola medida la decide el ruido.
+        double arm_ns = 0.0;
+        bool arm_ok = true;
+        if (execute_plan(engine, arm, plan, scratch, bits, length, output) != 0) {
+            arm_ok = false;
+        }
+        for (int repetition = 0; arm_ok && repetition < 3; ++repetition) {
+            const auto start = std::chrono::steady_clock::now();
+            const int status = execute_plan(engine, arm, plan, scratch, bits, length, output);
+            const auto stop = std::chrono::steady_clock::now();
+            if (status != 0) { arm_ok = false; break; }
+            const double ns =
+                std::chrono::duration<double, std::nano>(stop - start).count();
+            if (repetition == 0 || ns < arm_ns) arm_ns = ns;
+        }
+        if (arm_ok && (!have_best || arm_ns < best_ns)) {
+            best_ns = arm_ns;
+            best = arm;
+            have_best = true;
+        }
+        destroy_plan(engine, probe);
+    }
+    return best;
+}
+
 static int execute_single(prdu_engine* engine, const uint8_t* bits, int length,
     uint32_t* output, int* native_status) {
     void* plan = engine->fast.create_threads(length, engine->threads);
@@ -333,16 +400,28 @@ int prdu_engine_correlate(prdu_engine* engine, const uint8_t* bits,
         } else if (mode == PRDU_MODE_WORKSPACE) {
             backend = Backend::n093_ws;
         } else if (mode == PRDU_MODE_AUTO) {
-            const auto selected = engine->auto_policy.find(
-                policy_key(transform, engine->threads));
-            backend = selected == engine->auto_policy.end()
-                ? (transform <= 8192 ? Backend::n089 : Backend::n093)
-                : selected->second;
-            // El candidato J solo sustituye a n093: en las longitudes donde la
-            // politica entrenada elige n089, n0921 o el workspace, se respeta esa
-            // decision. En la campana v2 sustituir todo empeoro 4096 con un hilo.
-            if (backend == Backend::n093 && engine->candidate_j_ready) {
-                backend = Backend::n093j;
+            const BackendMode selection = backend_mode();
+            const uint64_t key = policy_key(transform, engine->threads);
+            if (selection == BackendMode::race) {
+                const auto chosen = engine->race_choice.find(key);
+                backend = chosen != engine->race_choice.end()
+                    ? chosen->second
+                    : race_backend(engine, input_length, bits, output);
+                if (chosen == engine->race_choice.end()) {
+                    engine->race_choice.emplace(key, backend);
+                }
+            } else if (selection == BackendMode::fixed_small_ws && transform <= 16384) {
+                // Politica fija para transformadas pequenas: la referencia deja de
+                // depender del ruido de la calibracion de ese dia.
+                backend = Backend::n093_ws;
+            } else {
+                const auto selected = engine->auto_policy.find(key);
+                backend = selected == engine->auto_policy.end()
+                    ? (transform <= 8192 ? Backend::n089 : Backend::n093)
+                    : selected->second;
+                if (backend == Backend::n093 && engine->candidate_j_ready) {
+                    backend = Backend::n093j;
+                }
             }
         }
         if (single_mode) {

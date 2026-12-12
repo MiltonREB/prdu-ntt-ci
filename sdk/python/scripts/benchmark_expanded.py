@@ -27,10 +27,183 @@ COMPARATORS = (
 METHODS = ("candidate", *COMPARATORS)
 MEASUREMENTS = ("setup", "first", "warm")
 MAX_REGRESSION = 1.10
+# Enmienda de muestreo aprobada el 2026-12-12, revisión 3.
+WARM_UP_CALLS = 3
+BATCH_BY_LENGTH = {4096: 50, 100000: 20, 500000: 5, 4194304: 5}
+CONFIDENCE_LEVEL = 0.95
+
 FROZEN_SOURCE_REVISION = "02f54e6bb4aa5805b11120a7052f0130fc25af27"
 MEMORY_CHECKPOINTS = (
     "before_setup", "after_setup", "after_first", "after_warm", "after_close",
 )
+
+
+
+
+def aggregate_paired_ratios(rows, seed_count):
+    """Mediana de los ratios pareados por semilla y su intervalo.
+
+    Es la cifra de C08. No es el cociente de las medianas globales: si alguien
+    cambiara esta funcion para usar las medianas por brazo, la prueba sintetica
+    de la enmienda fallaria, porque ambos valores difieren en esos datos.
+    """
+    ratios = [
+        row["paired_ratio"] for row in rows
+        if row.get("paired_ratio") is not None
+    ]
+    if not ratios:
+        return None, None
+    intervalo = bootstrap_interval(ratios) if len(ratios) == seed_count else None
+    return median(ratios), intervalo
+
+
+_INITIAL_AFFINITY = None
+
+
+def initial_affinity():
+    """Máscara con la que arrancó el proceso, para no encogerla configuración a configuración.
+
+    Sin esto, fijar un hilo a un núcleo dejaría al resto de configuraciones sin
+    acceso a los demás: la afinidad se acumula.
+    """
+    global _INITIAL_AFFINITY
+    if _INITIAL_AFFINITY is None:
+        try:
+            _INITIAL_AFFINITY = sorted(os.sched_getaffinity(0))
+        except (AttributeError, OSError):
+            _INITIAL_AFFINITY = []
+    return _INITIAL_AFFINITY
+
+
+def physical_core_groups():
+    """Un grupo por nucleo fisico, con sus CPU logicos.
+
+    Los identificadores logicos consecutivos no tienen por que ser nucleos
+    fisicos distintos: con hyperthreading, cpu0 y cpu1 pueden compartir nucleo.
+    /sys/devices/system/cpu/cpuN/topology lo dice sin suposiciones.
+    """
+    base = Path("/sys/devices/system/cpu")
+    grupos = {}
+    for cpu in sorted(base.glob("cpu[0-9]*")):
+        topologia = cpu / "topology"
+        try:
+            paquete = (topologia / "physical_package_id").read_text(encoding="ascii").strip()
+            nucleo = (topologia / "core_id").read_text(encoding="ascii").strip()
+            logico = int(cpu.name[3:])
+        except (OSError, ValueError):
+            continue
+        grupos.setdefault((paquete, nucleo), []).append(logico)
+    return [sorted(valores) for _, valores in sorted(grupos.items())]
+
+
+def make_config(selection, requested, routed, effective, selected):
+    """Configuración de una medición, con la afinidad aplicada y registrada."""
+    return {
+        "length": selection["length"],
+        "transform_size": selection["transform_size"],
+        "requested_threads": requested,
+        "effective_threads": effective,
+        "selected_reference": selected,
+        "router_output": routed,
+        "affinity": apply_affinity(effective),
+    }
+
+
+def reset_affinity():
+    """Devuelve el proceso a la máscara con la que arrancó.
+
+    El router de hilos deduce la elegibilidad de la máquina desde la afinidad del
+    proceso. Si se le pasa la máscara de la prueba anterior, informa otra cosa y
+    la campaña lo rechaza por no coincidir con el entrenamiento congelado.
+    """
+    if sys.platform != "linux":
+        return
+    inicial = initial_affinity()
+    if inicial:
+        try:
+            os.sched_setaffinity(0, inicial)
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
+def apply_affinity(threads):
+    """Fija el proceso a `threads` nucleos fisicos distintos y verifica la mascara.
+
+    La enmienda aprobada pide afinidad segun la cantidad de hilos, nunca un
+    nucleo unico para las pruebas de dos y cuatro hilos, y using nucleos fisicos
+    distintos, no identificadores logicos consecutivos.
+    """
+    if sys.platform != "linux":
+        return {"applied": False, "reason": "platform", "threads": threads}
+    grupos = physical_core_groups()
+    disponibles = set(initial_affinity() or os.sched_getaffinity(0))
+    seleccion = []
+    for grupo in grupos:
+        for logico in grupo:
+            if logico in disponibles:
+                seleccion.append(logico)
+                break
+        if len(seleccion) == threads:
+            break
+    topologia_disponible = bool(grupos) and len(seleccion) >= threads
+    if not topologia_disponible:
+        seleccion = sorted(disponibles)[:threads]
+    try:
+        os.sched_setaffinity(0, seleccion)
+    except (OSError, ValueError) as exc:
+        return {"applied": False, "reason": type(exc).__name__, "threads": threads}
+    efectiva = sorted(os.sched_getaffinity(0))
+    return {
+        "applied": True,
+        "threads": threads,
+        "requested": seleccion,
+        "effective": efectiva,
+        "physical_cores_used": len(seleccion),
+        "topology_available": topologia_disponible,
+    }
+
+
+def batch_size(length):
+    """Numero de llamadas cronometradas por muestra segun la enmienda."""
+    if length not in BATCH_BY_LENGTH:
+        raise ValueError(f"length sin lote definido en la enmienda: {length}")
+    return BATCH_BY_LENGTH[length]
+
+
+def percentiles(samples):
+    """p10, p50 y p90 de una muestra. Diagnostico, no estimacion de colas."""
+    if not samples:
+        return None
+    ordenados = sorted(samples)
+    def posicion(fraccion):
+        indice = fraccion * (len(ordenados) - 1)
+        bajo = int(indice)
+        alto = min(bajo + 1, len(ordenados) - 1)
+        peso = indice - bajo
+        return ordenados[bajo] * (1.0 - peso) + ordenados[alto] * peso
+    return {
+        "p10_ns": posicion(0.10),
+        "p50_ns": posicion(0.50),
+        "p90_ns": posicion(0.90),
+        "count": len(ordenados),
+    }
+
+
+def bootstrap_interval(values, level=CONFIDENCE_LEVEL, iterations=2000, seed=480031):
+    """Intervalo de confianza de la mediana por remuestreo. Informativo."""
+    if len(values) < 2:
+        return None
+    import random
+    generador = random.Random(seed)
+    medianas = []
+    for _ in range(iterations):
+        muestra = [values[generador.randrange(len(values))] for _ in range(len(values))]
+        medianas.append(median(muestra))
+    medianas.sort()
+    alfa = (1.0 - level) / 2.0
+    bajo = medianas[int(alfa * (len(medianas) - 1))]
+    alto = medianas[int((1.0 - alfa) * (len(medianas) - 1))]
+    return {"level": level, "low": bajo, "high": alto, "iterations": iterations}
 
 
 def append_jsonl(path, record):
@@ -353,17 +526,13 @@ def main():
         effective = selection["effective_threads"]
         selected = selection["selected"]
         for requested in selection["requested_caps"]:
+            # El router debe ver la máquina completa, no la afinidad de la
+            # configuración anterior.
+            reset_affinity()
             routed = json.loads(
                 subprocess.check_output([str(router), str(requested)], text=True)
             )
-            config = {
-                "length": length,
-                "transform_size": selection["transform_size"],
-                "requested_threads": requested,
-                "effective_threads": effective,
-                "selected_reference": selected,
-                "router_output": routed,
-            }
+            config = make_config(selection, requested, routed, effective, selected)
             configs.append(config)
             if routed.get("eligible") != effective:
                 failures += 1
@@ -409,6 +578,9 @@ def main():
                     measurements = {}
                     first_exact = {method: False for method in METHODS}
                     warm_exact = {method: False for method in METHODS}
+                    warm_series = {}
+                    warm_p50_p90 = {}
+                    warm_intervals = {}
                     first_hashes = {}
                     output_hashes = {}
                     errors = {}
@@ -470,16 +642,47 @@ def main():
                                 }
                             capture_memory("after_first")
                             try:
-                                output, warm_time = timed(
-                                    lambda: invoke(method, plan, bits, effective)
-                                )
-                                warm_exact[method] = bool(
-                                    np.array_equal(output, expected)
-                                )
+                                # Enmienda de muestreo: tres llamadas de
+                                # calentamiento y K llamadas cronometradas. La
+                                # clave warm conserva la mediana y su forma para
+                                # no romper lectores ni evidencias anteriores.
+                                for _ in range(WARM_UP_CALLS):
+                                    invoke(method, plan, bits, effective)
+                                series = []
+                                # Exactitud de TODAS las llamadas del lote. La
+                                # comprobacion va fuera del intervalo medido, y
+                                # cuesta lo mismo en todos los brazos, asi que no
+                                # introduce ventaja de cache para ninguno.
+                                inexactas = []
+                                for posicion in range(batch_size(length)):
+                                    output, warm_time = timed(
+                                        lambda: invoke(method, plan, bits, effective)
+                                    )
+                                    series.append(warm_time)
+                                    if not np.array_equal(output, expected):
+                                        inexactas.append(posicion)
+                                warm_wall = [item["wall_ns"] for item in series]
+                                warm_cpu = [item["cpu_ns"] for item in series]
+                                warm_exact[method] = not inexactas
+                                if inexactas:
+                                    errors[method] = {
+                                        **errors.get(method, {}),
+                                        "inexact_calls": inexactas,
+                                    }
                                 output_hashes[method] = hashlib.sha256(
                                     output.tobytes()
                                 ).hexdigest()
-                                measurements[method]["warm"] = warm_time
+                                measurements[method]["warm"] = {
+                                    "wall_ns": int(median(warm_wall)),
+                                    "cpu_ns": int(median(warm_cpu)),
+                                }
+                                # Los detalles van a la fila, no dentro de
+                                # measurements: el auditor exige exactamente las
+                                # fases setup, first y warm, y asi se conserva la
+                                # compatibilidad con las evidencias anteriores.
+                                warm_series[method] = series
+                                warm_p50_p90[method] = percentiles(warm_wall)
+                                warm_intervals[method] = bootstrap_interval(warm_wall)
                             except Exception as exc:
                                 errors[method] = {
                                     **errors.get(method, {}),
@@ -535,6 +738,9 @@ def main():
                         "duration_ns": duration_ns,
                         "first_exact": first_exact,
                         "warm_exact": warm_exact,
+                        "warm_samples": warm_series,
+                        "warm_percentiles": warm_p50_p90,
+                        "warm_interval": warm_intervals,
                         "exact": {
                             method: first_exact[method] and warm_exact[method]
                             for method in METHODS
@@ -571,6 +777,9 @@ def main():
                 row["paired_ratio"] for row in config_rows
                 if row.get("paired_ratio") is not None
             ]
+            ratio_median, ratio_interval = aggregate_paired_ratios(
+                config_rows, len(HOLDOUT_SEEDS)
+            )
             six_ratios = {}
             for phase in MEASUREMENTS:
                 for metric in ("wall_ns", "cpu_ns"):
@@ -640,9 +849,11 @@ def main():
                     ),
                 }
             complete = len(config_rows) == len(HOLDOUT_SEEDS)
-            ratio_median = median(ratios) if ratios else None
             config["pairs"] = len(config_rows)
             config["median_paired_ratio"] = ratio_median
+            # Intervalo del 95 % sobre la mediana de ratios pareados, que es la
+            # cifra de C08. Informativo: no interviene en la condicion de aprobacion.
+            config["paired_ratio_interval"] = ratio_interval
             config["median_six_measurement_ratios"] = six_ratios
             config["median_comparator_warm_wall_ratios"] = comparator_medians
             config["median_comparator_speedup_percent"] = {
@@ -672,6 +883,19 @@ def main():
         "status": overall,
         "failures": failures,
         "configurations": configs,
+        # Declaracion exigida por la enmienda: como se muestreo y como se proceso.
+        "process_policy": "one fresh process per seed, thirty six seeds",
+        "sampling_amendment": {
+            "revision": 3,
+            "document": "PRL06_PROTOCOL_AMENDMENT_20261212_SAMPLING",
+            "warm_up_calls": WARM_UP_CALLS,
+            "batch_by_length": {str(k): v for k, v in BATCH_BY_LENGTH.items()},
+            "aggregation": "median of paired per seed ratios",
+            "interval": "ninety five percent bootstrap over the paired ratios, informative",
+            "affinity": "one logical cpu per physical core, verified with sched_getaffinity",
+            "percentiles": "p10, p50 and p90 per sample, diagnostic",
+            "individual_times": "retained in full in warm_samples",
+        },
     }
     (args.out / "performance-result.json").write_text(
         json.dumps(result, indent=2) + "\n", encoding="utf-8"
