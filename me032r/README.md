@@ -1,0 +1,9 @@
+# ME03.2R · calibración local
+
+Linux AVX2. Desde la raíz con ACL en acl/ (revisión en .github/workflows/me032r.yml) ejecutar OMP_WAIT_POLICY=PASSIVE bash me032r/run.sh run1. Sin argumento se ejecuta un subconjunto. En reportsR/ verificar con sha256sum -c SHA256SUMS.
+
+La API conserva el contrato de Q con modos nuevos. R opera por hilo, con un perfil para la última forma, operación, modo y presupuesto. Llamar me032r_reset al cambiar afinidad o entorno. El reinicio borra también el aprendizaje P del hilo. Para medir de forma aislada se recomienda un proceso por método, sin otras cargas concurrentes porque el reloj de CPU agrega todos los hilos del proceso.
+
+Con cuatro CPU disponibles y asignadas, 4 a 7 filas y n desde 65536 se ejecutan 7 llamadas útiles P0 y una J de calentamiento, luego 5 pares P0/J alternando el orden. R0 elige J si reduce el tiempo mediano más de 2 %. R1 exige al menos 30 % de ahorro de CPU y como máximo 5 % de aumento de tiempo. R2 limita el aumento al 2 % y exige que la suma de las razones de tiempo y CPU ponderadas 80/20 sea inferior a 0,98. En los demás casos se mantiene P0. Son criterios de selección, sin garantía sobre datos futuros. Se conservan las cachés de ambos motores.
+
+La evaluación mide 30 llamadas incluida calibración, con dos entradas por forma. Las 12 finales usan la segunda entrada. Se valida cada salida completa contra ACL y siete coeficientes por fila por suma directa. Las 24 configuraciones elegibles incluyen 12 nuevas y 12 ya exploradas en Q. Hay 9 controles fuera del rango de calibración. Cada par se compara contra P0 en la misma réplica. Evaluar la meta conjunta de R1 en las 12 finales y por separado el costo de las 30. El pico RSS incluye datos y verificación. Los tiempos de ejecución excluyen la validación. El éxito del flujo exige exactitud y cobertura, sin exigir mejoras de tiempo.
