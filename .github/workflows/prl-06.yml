@@ -194,6 +194,13 @@ jobs:
           curl --fail --silent --show-error --retry 45 --retry-all-errors --retry-delay 2 http://127.0.0.1:8000/healthz 2>&1 | tee prl06-results/docker/health.log
           PRL06_DOCKER_CONTAINER="$container" python sdk/python/scripts/test_docker_api.py --out prl06-results/docker/api-result.json 2>&1 | tee prl06-results/docker/api-test.log
           docker save --output sdk/python/dist/prdu-ntt-unified-docker-linux.tar "$image"
+      - name: Measure the start up gate C13
+        id: startup
+        if: always() && steps.wheel_install.outcome == 'success'
+        run: |
+          set -euo pipefail
+          python sdk/python/scripts/measure_startup.py --native sdk/python/prdu_ntt/_native --source ntt-source --out prl06-results/startup 2>&1 | tee prl06-results/startup.log
+
       - name: Create checksummed distribution manifest
         id: distribution_manifest
         if: always() && steps.wheel_install.outcome == 'success'
