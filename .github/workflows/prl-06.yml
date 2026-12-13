@@ -197,6 +197,7 @@ jobs:
       - name: Measure the start up gate C13
         id: startup
         if: always() && steps.wheel_install.outcome == 'success'
+        shell: bash
         run: |
           set -euo pipefail
           python sdk/python/scripts/measure_startup.py --native sdk/python/prdu_ntt/_native --source ntt-source --out prl06-results/startup 2>&1 | tee prl06-results/startup.log
