@@ -180,7 +180,7 @@ edit('deps/n0921e.inc',
  ('simd(supports()) {','''simd(supports()) {
   packed=pack;
   if(pack){
-    assert(!inverse && simd && n>=8192);
+    assert(!inverse && simd && n>=4096);
     const size_t count=n/2;
     const uint32_t odd=power(G,(P-1)/(2*n)),step=mul(odd,odd);
     #pragma omp parallel for schedule(static) num_threads(threads) if(threads>1)

@@ -1,0 +1,44 @@
+name: ME033T compact plan boundaries
+on:
+  push:
+    branches: [ci/me033t-small-linux]
+permissions:
+  contents: read
+jobs:
+  bounds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      OMP_WAIT_POLICY: PASSIVE
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: atcoder/ac-library
+          ref: d8ca7f26686f6c78d15d13ca438ea866526e87fb
+          path: acl
+          persist-credentials: false
+      - name: Check roots and convolutions
+        shell: bash
+        run: |
+          cd me033t
+          python3 all_tables.py ..
+          cat all_tables.csv
+          cd ..
+          sed -i 's/^sizes=(65536 8388608)/sizes=(8192 16384 32768 65536 131072 262144 524288)/' me033t/run.sh
+          for mode in native avx2; do
+            if [[ "$mode" == avx2 ]]; then export F_AVX2=1; fi
+            bash me033t/run.sh > small.log
+            cp reports33T/metrics.csv "$mode.csv"
+            awk -F, 'NR>1 {errors+=$15} END {print NR-1,errors; exit (errors!=0 || NR!=785)}' "$mode.csv"
+          done
+          sha256sum native.csv avx2.csv me033t/all_tables.csv
+      - uses: actions/upload-artifact@v6
+        with:
+          name: me033t-small
+          path: |
+            native.csv
+            avx2.csv
+            me033t/all_tables.csv
