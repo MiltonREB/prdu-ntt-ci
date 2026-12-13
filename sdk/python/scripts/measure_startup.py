@@ -69,6 +69,29 @@ class Oracle:
         return salida
 
 
+def tiempo_router(native_dir, threads, repeticiones=5):
+    """Tiempo de lanzar el router externo, que la creación del motor invoca.
+
+    Se mide aparte para no atribuir a la carga de bibliotecas lo que cuesta un
+    proceso: la propuesta de carga perezosa solo tiene sentido si el router no es
+    el que domina el arranque.
+    """
+    import subprocess as _subprocess
+
+    ruta = Path(native_dir) / "thread_router.exe"
+    if not ruta.is_file():
+        ruta = Path(native_dir) / "thread_router"
+    if not ruta.is_file():
+        return None, 0
+    muestras = []
+    for _ in range(repeticiones):
+        inicio = time.perf_counter_ns()
+        _subprocess.run([str(ruta), str(threads)], check=True,
+                        capture_output=True, text=True)
+        muestras.append((time.perf_counter_ns() - inicio) / 1000.0)
+    return statistics.median(muestras), len(muestras)
+
+
 def una_muestra(native_dir, oracle, arm, length=MAX_LENGTH):
     """Mide una sola muestra limpia: de la creación del motor al primer acierto."""
     sys.path.insert(0, str(Path(native_dir).parents[3] / "sdk" / "python"))
@@ -125,8 +148,14 @@ def main():
     tiempos = [m["startup_us"] for m in muestras]
     mediana = statistics.median(tiempos)
     todas_exactas = all(m["exact"] for m in muestras)
+    router_us, router_muestras = tiempo_router(args.native, 1)
     resultado = {
         "schema": "prl06-c13-startup-v1",
+        "router_median_us": router_us,
+        "router_samples": router_muestras,
+        "startup_without_router_us": (
+            mediana - router_us if router_us is not None else None
+        ),
         "gate": "C13",
         "budget_us": BUDGET_US,
         "samples": len(tiempos),
