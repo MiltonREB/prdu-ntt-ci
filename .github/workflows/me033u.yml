@@ -1,0 +1,40 @@
+name: ME033U resource selector
+on:
+  push:
+    branches: [ci/me033u-linux]
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [run1, run2, run3, run4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '4'
+      OMP_WAIT_POLICY: PASSIVE
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: atcoder/ac-library
+          ref: d8ca7f26686f6c78d15d13ca438ea866526e87fb
+          path: acl
+          persist-credentials: false
+      - name: Run paired holdout
+        shell: bash
+        run: |
+          mkdir -p reports33U
+          (echo "$GITHUB_SHA"; lscpu; g++ --version; uname -a) > reports33U/host.txt
+          grep -m1 'model name' /proc/cpuinfo
+          grep -qw avx2 /proc/cpuinfo
+          bash me033u/run.sh "${{ matrix.replica }}"
+          awk -F, 'NR>1 {errors+=$15} END {print NR-1,errors; exit (errors!=0 || NR!=577)}' reports33U/metrics.csv
+      - uses: actions/upload-artifact@v6
+        with:
+          name: me033u-${{ matrix.replica }}
+          path: reports33U/
