@@ -1,0 +1,56 @@
+from pathlib import Path
+def edit(file,*pairs):
+ p=Path(file)
+ s=p.read_text()
+ for a,b in pairs:
+  assert a in s,a
+  s=s.replace(a,b)
+ p.write_text(s)
+edit('kernel.hpp',('bool corr,int threads','bool corr,int threads,size_t actual,size_t tile'),
+ ('std::min(top,size_t(4096))','std::min(top,tile)'),
+ ('   auto x=_mm256_loadu_si256((const __m256i*)(u+(corr?l-j-8:j)));','''   if(j>=actual){
+     auto zero=_mm256_setzero_si256();
+     st(a+j,zero);st(a+j+l,zero);st(b+j,zero);st(b+j+l,zero);
+     continue;
+   }
+   if(j+8>actual){
+     for(size_t i=j;i<j+8;i++){
+       int x=i<actual?u[corr?actual-1-i:i]:0,y=i<actual?v[i]:0;
+       a[i]=x<0?P+x:x;b[i]=y<0?P+y:y;
+       a[i+l]=mul(a[i],r[l-1+i]);b[i+l]=mul(b[i],r[l-1+i]);
+     }
+     continue;
+   }
+   auto x=_mm256_loadu_si256((const __m256i*)(u+(corr?actual-j-8:j)));'''))
+edit('bench.cpp',('l=n/2;', '''l=stoul(getenv("LENGTH"));
+ assert(l>n/4 && l<=n/2);
+ size_t tile=stoul(getenv("TILE"));
+ assert(tile==1024 || tile==4096 || tile==16384);'''),
+ ('A[i+l]=B[i+l]=0;', '}\n for(size_t i=l;i<n;i++){A[i]=B[i]=0;'),
+ ('2*n).write((char*)v.data(),2*n)','4*l).write((char*)v.data(),4*l)'),
+ ('l,n-2,n-1','l,2*l-2,2*l-1'),
+ ('op==2,t);','op==2,t,l,tile);'))
+edit('rivals.cpp',('int id,n;', 'int id,n; int padded=std::stoi(getenv("PADDED"));'),
+ ('2*n+2','padded+2'),('1d(2*n,','1d(padded,'),('j<=2*n;','j<=padded;'),('u[j]/(2*n)','u[j]/padded'))
+edit('external.cpp',('Plan p(id,n/2);','int len=stoi(getenv("LENGTH"));Plan p(id,len);'),
+ ('in.data(),4*n','in.data(),8*len'),('in.data()+n/2','in.data()+len'),('j<n-1','j<2*len-1'),('<<n-1','<<2*len-1'))
+edit('scipy_row.py',('t=int(m[-1])','t=int(m[-1]);length=int(os.environ["LENGTH"])'),('[:-1]','[:2*length-1]'),('{n-1}','{2*length-1}'))
+edit('bench.cpp',('tile==16384','tile==16384 || tile==65536'),
+ ('cap=min(cap,CPU_COUNT(&avail));','''cap=min(cap,CPU_COUNT(&avail));
+ if(m=="AUTO"){
+   if(getenv("H_CPUS"))cap=min(cap,stoi(getenv("H_CPUS")));
+   if(cap<1)return 43;
+   t=(cap>=4 && n>=131072)?4:1;
+   tile=t==4?16384:4096;
+ }'''),
+ ('if(m=="K1"||m=="K4"','if(m=="AUTO"||m=="K1"||m=="K4"'))
+edit('bench.cpp',('#include "kernel.hpp"', '#include "kernel.hpp"\n#include "selector.hpp"'),
+ ('if(m=="AUTO"){','''if(m=="FAST"||m=="ECO"){
+   if(getenv("H_CPUS"))cap=min(cap,stoi(getenv("H_CPUS")));
+   if(cap<1)return 43;
+   const auto mode=m=="FAST"?me033n::Priority::speed:me033n::Priority::cpu;
+   const auto choice=me033n::select(n,cap,mode);
+   t=choice.workers;
+   tile=choice.tile;
+ }else if(m=="AUTO"){'''),
+ ('if(m=="AUTO"||m=="K1"', 'if(m=="FAST"||m=="ECO"||m=="AUTO"||m=="K1"'))
