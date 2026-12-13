@@ -1,5 +1,6 @@
 #define PRDU_NTT_BUILD
 #include "include/prdu_ntt.h"
+#include "include/thread_router.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -72,6 +73,21 @@ struct NativeApi {
     NativeApi& operator=(const NativeApi&) = delete;
     ~NativeApi() { close_library(library); }
 
+    // Deja la instancia limpia: se usa cuando el enlace de símbolos falla, para
+    // que un reintento no encuentre una API a medio inicializar.
+    void reset() {
+        close_library(library);
+        library = nullptr;
+        create = nullptr;
+        create_threads = nullptr;
+        destroy = nullptr;
+        execute = nullptr;
+        workspace_create = nullptr;
+        workspace_destroy = nullptr;
+        workspace_execute = nullptr;
+        simd_available = nullptr;
+    }
+
     template <typename Function>
     bool bind(Function& target, const char* name) {
         target = reinterpret_cast<Function>(find_symbol(library, name));
@@ -84,13 +100,22 @@ struct NativeApi {
         const auto path = directory / (std::string(native_prefix) + stem + native_suffix);
         library = open_library(path);
         if (!library) return false;
+        // Si algo falla, la instancia no puede quedar a medio inicializar.
         if (threaded_create) {
-            if (!bind(create_threads, create_name)) return false;
+            if (!bind(create_threads, create_name)) {
+                reset();
+                return false;
+            }
         } else if (!bind(create, create_name)) {
+            reset();
             return false;
         }
-        return bind(destroy, destroy_name) && bind(execute, execute_name)
-            && bind(simd_available, simd_name);
+        if (!(bind(destroy, destroy_name) && bind(execute, execute_name)
+              && bind(simd_available, simd_name))) {
+            reset();
+            return false;
+        }
+        return true;
     }
 };
 
@@ -289,6 +314,13 @@ static bool load_apis(prdu_engine* engine, const std::filesystem::path& director
 }
 
 extern "C" {
+
+int prdu_engine_eligible_threads(int requested_threads) {
+    if (requested_threads < 1) return PRDU_INVALID_ARGUMENT;
+    if (requested_threads > 4) requested_threads = 4;
+    const Resources recursos = detect(static_cast<unsigned>(requested_threads));
+    return static_cast<int>(recursos.eligible);
+}
 
 int prdu_engine_create(const char* native_directory, int requested_threads,
     int eligible_threads, size_t table_budget_bytes, prdu_engine** result) {

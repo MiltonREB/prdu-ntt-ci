@@ -1,7 +1,5 @@
 import ctypes
-import json
 import os
-import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -84,26 +82,21 @@ class UnifiedNTTEngine:
         if missing:
             raise RuntimeError("native SDK artifacts are missing: " + ", ".join(missing))
 
-        try:
-            router_result = subprocess.run(
-                [str(router), str(requested_threads)],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            router_info = json.loads(router_result.stdout)
-            eligible = router_info["eligible"]
-        except (OSError, subprocess.SubprocessError, json.JSONDecodeError, KeyError) as exc:
-            raise RuntimeError("native thread router failed to provide eligibility") from exc
-        if type(eligible) is not int or not 1 <= eligible <= requested_threads:
-            raise RuntimeError("native thread router returned an invalid eligibility value")
-
+        # La elegibilidad se calcula dentro de la biblioteca: la misma lógica que
+        # thread_router, sin crear un proceso en cada arranque. El ejecutable se
+        # mantiene como oráculo de validación para la campaña.
         library_path = required[0]
         if sys.platform == "win32":
             self._dll_directory = os.add_dll_directory(str(self._native_dir))
         else:
             self._dll_directory = None
         self._library = ctypes.CDLL(str(library_path))
+        self._library.prdu_engine_eligible_threads.argtypes = [ctypes.c_int]
+        self._library.prdu_engine_eligible_threads.restype = ctypes.c_int
+        eligible = self._library.prdu_engine_eligible_threads(requested_threads)
+        if type(eligible) is not int or not 1 <= eligible <= requested_threads:
+            raise RuntimeError("the native library returned an invalid eligibility value")
+
         self._library.prdu_engine_create.argtypes = [
             ctypes.c_char_p,
             ctypes.c_int,
