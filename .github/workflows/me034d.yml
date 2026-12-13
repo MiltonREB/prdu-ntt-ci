@@ -29,7 +29,7 @@ jobs:
         if: matrix.replica != 'avx2'
         with:
           repository: IntelLabs/hexl
-          ref: f95acf1507b246946a34dda446f3a028fafb1c4b
+          ref: f95acf1507b246946a34cda446f3a028fafb1c4b
           path: hexl
           persist-credentials: false
       - name: Build HEXL and record dependencies
