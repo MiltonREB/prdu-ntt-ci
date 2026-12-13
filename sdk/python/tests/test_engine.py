@@ -1,4 +1,5 @@
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -258,3 +259,54 @@ class UnifiedEngineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ThreadEligibilityTests(unittest.TestCase):
+    """La elegibilidad de la biblioteca debe coincidir con la del ejecutable.
+
+    El ejecutable sigue en el paquete como oráculo de validación: si la lógica en
+    proceso se separa de él, esta prueba lo dice en cada campaña.
+    """
+
+    def _native_dir(self):
+        return Path(engine_module.__file__).resolve().parent / "_native"
+
+    def test_library_eligibility_matches_the_executable(self):
+        native = self._native_dir()
+        suffix = ".dll" if sys.platform == "win32" else ".so"
+        prefix = "" if sys.platform == "win32" else "lib"
+        library_path = native / f"{prefix}prdu_ntt{suffix}"
+        router = native / "thread_router.exe"
+        if not library_path.is_file() or not router.is_file():
+            self.skipTest("native artifacts are not present")
+
+        library = ctypes.CDLL(str(library_path))
+        library.prdu_engine_eligible_threads.argtypes = [ctypes.c_int]
+        library.prdu_engine_eligible_threads.restype = ctypes.c_int
+
+        for requested in (1, 2, 3, 4):
+            ejecutable = json.loads(subprocess.run(
+                [str(router), str(requested)],
+                check=True, capture_output=True, text=True,
+            ).stdout)["eligible"]
+            biblioteca = library.prdu_engine_eligible_threads(requested)
+            self.assertEqual(
+                biblioteca, ejecutable,
+                f"eligibility differs for {requested} threads: "
+                f"library {biblioteca} against executable {ejecutable}",
+            )
+
+    def test_library_eligibility_is_within_the_requested_range(self):
+        native = self._native_dir()
+        suffix = ".dll" if sys.platform == "win32" else ".so"
+        prefix = "" if sys.platform == "win32" else "lib"
+        library_path = native / f"{prefix}prdu_ntt{suffix}"
+        if not library_path.is_file():
+            self.skipTest("native artifacts are not present")
+        library = ctypes.CDLL(str(library_path))
+        library.prdu_engine_eligible_threads.argtypes = [ctypes.c_int]
+        library.prdu_engine_eligible_threads.restype = ctypes.c_int
+        for requested in (1, 2, 3, 4):
+            eligible = library.prdu_engine_eligible_threads(requested)
+            self.assertGreaterEqual(eligible, 1)
+            self.assertLessEqual(eligible, requested)
+

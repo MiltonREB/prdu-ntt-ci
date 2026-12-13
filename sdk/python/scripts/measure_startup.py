@@ -92,6 +92,37 @@ def tiempo_router(native_dir, threads, repeticiones=5):
     return statistics.median(muestras), len(muestras)
 
 
+def equivalencia_router(native_dir):
+    """Compara la elegibilidad de la biblioteca con la del ejecutable.
+
+    El ejecutable sigue en el paquete como oráculo: si la lógica en proceso se
+    separa de él, la campaña lo dice en lugar de suponerlo.
+    """
+    import subprocess as _subprocess
+
+    ruta = Path(native_dir) / "thread_router.exe"
+    if not ruta.is_file():
+        ruta = Path(native_dir) / "thread_router"
+    biblioteca = Path(native_dir) / (
+        "prdu_ntt.dll" if sys.platform == "win32" else "libprdu_ntt.so"
+    )
+    if not ruta.is_file() or not biblioteca.is_file():
+        return {"checked": False, "reason": "missing artefact"}
+    lib = ctypes.CDLL(str(biblioteca))
+    lib.prdu_engine_eligible_threads.argtypes = [ctypes.c_int]
+    lib.prdu_engine_eligible_threads.restype = ctypes.c_int
+    filas = []
+    for pedidos in (1, 2, 3, 4):
+        esperado = json.loads(_subprocess.run(
+            [str(ruta), str(pedidos)], check=True, capture_output=True, text=True
+        ).stdout)["eligible"]
+        obtenido = lib.prdu_engine_eligible_threads(pedidos)
+        filas.append({"requested": pedidos, "executable": esperado,
+                      "library": obtenido, "equal": esperado == obtenido})
+    return {"checked": True, "rows": filas,
+            "equal": all(fila["equal"] for fila in filas)}
+
+
 def una_muestra(native_dir, oracle, arm, length=MAX_LENGTH):
     """Mide una sola muestra limpia: de la creación del motor al primer acierto."""
     sys.path.insert(0, str(Path(native_dir).parents[3] / "sdk" / "python"))
@@ -149,12 +180,14 @@ def main():
     mediana = statistics.median(tiempos)
     todas_exactas = all(m["exact"] for m in muestras)
     router_us, router_muestras = tiempo_router(args.native, 1)
+    equivalencia = equivalencia_router(args.native)
     resultado = {
         "schema": "prl06-c13-startup-v1",
-        "router_median_us": router_us,
-        "router_samples": router_muestras,
-        "startup_without_router_us": (
-            mediana - router_us if router_us is not None else None
+        "router_oracle_us": router_us,
+        "router_oracle_samples": router_muestras,
+        "router_note": (
+            "the executable is no longer part of the start up; it is timed only as the "
+            "equivalence oracle, so it is not subtracted from the median"
         ),
         "gate": "C13",
         "budget_us": BUDGET_US,
@@ -166,6 +199,7 @@ def main():
         "all_exact": todas_exactas,
         "oracle": bool(muestras and muestras[0]["oracle"]),
         "length": MAX_LENGTH,
+        "router_equivalence": equivalencia,
         "status": "PASS" if todas_exactas and mediana <= BUDGET_US else "FAIL",
     }
     print(json.dumps(resultado, indent=2))
