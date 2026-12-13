@@ -1,0 +1,31 @@
+name: ME034F resident plans
+on:
+  push:
+    branches: [ci/me034f-linux]
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [run1, run2, run3, run4, run5, run6]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '4'
+      OMP_WAIT_POLICY: PASSIVE
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Paired residency and output delivery
+        run: |
+          grep -qw avx2 /proc/cpuinfo
+          bash me034f/run.sh "${{ matrix.replica }}"
+          awk -F, 'NR>1 {errors+=$19; total+=$18} END {print NR-1,errors,total; exit (errors!=0 || NR!=481)}' reports34F/metrics.csv
+      - uses: actions/upload-artifact@v6
+        with:
+          name: me034f-${{ matrix.replica }}
+          path: reports34F/
+          retention-days: 14
