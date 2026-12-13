@@ -1,0 +1,31 @@
+name: ME034E Intel internal control
+on:
+  push:
+    branches: [ci/me034e-intel]
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [run1, run2, run3, run4, run5, run6]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '4'
+      OMP_WAIT_POLICY: PASSIVE
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Paired Intel control
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          if ! grep -im1 '^model name.*intel' /proc/cpuinfo; then echo 'SKIP non-Intel'; exit 0; fi
+          seed=$((231100010+${REPLICA: -1}))
+          sed -e '/external.cpp .* -o external$/d' -e 's/sizes=(65536 1048576)/sizes=(65536 1048576 8388608)/' -e "s/seed=230100015/seed=$seed/" me034e/run.sh > me034e/control.sh
+          bash me034e/control.sh
+          awk -F, 'NR>1 {errors+=$15} END {print NR-1,errors; exit (errors!=0 || NR!=961)}' reports34E/metrics.csv
+        env:
+          REPLICA: ${{ matrix.replica }}
