@@ -1,0 +1,48 @@
+{
+  "schema": "prl06-protocol-amendment-v1",
+  "record_id": "PRL06-PROTOCOL-AMENDMENT-20261212-SAMPLING",
+  "status": "APPROVED_WITH_CHANGES",
+  "date": "2026-12-12",
+  "document": "prl/evidence/PRL06_PROTOCOL_AMENDMENT_20261212_SAMPLING.md",
+  "document_sha256": "b7b5e65c069f7c535e7d8d0e034b88f49c397042f87baeed88411d911e0a6860",
+  "owner_decision": "APPROVED_WITH_CHANGES",
+  "threshold_unchanged": true,
+  "applies_to": "campaigns executed after approval",
+  "does_not_modify": "the approved 1.0.0 release evidence",
+  "revision": 3,
+  "decision_date": "2026-12-12",
+  "owner_changes": [
+    "three warm up calls and thirty six seeds are kept as proposed",
+    "the batch per sample is K = 50, 20, 5 and 5 for 4096, 100000, 500000 and 4194304; the owner raised the largest length from 2 to 5"
+  ],
+  "per_sample_logging": "p10, median and p90 of the K calls, for traceability only",
+  "specification": {
+    "warm_up_calls": 3,
+    "seeds": 36,
+    "batch_per_length": {
+      "4096": 50,
+      "100000": 20,
+      "500000": 5,
+      "4194304": 5
+    },
+    "aggregation": "median of paired per seed ratios, never the ratio of global medians",
+    "affinity": "one logical CPU per physical core, taken from the kernel topology, verified against sched_getaffinity after applying and recorded with the requested and the effective mask; each configuration resets to the process initial mask",
+    "threshold": 1.1,
+    "confidence_interval": "95 percent bootstrap over the 36 paired ratios, informative only",
+    "percentiles": "p10, p50 and p90 per sample, diagnostic for small batches",
+    "individual_times": "retained in full",
+    "historical_compatibility": "the warm key keeps the median with the present shape; new fields are added beside it"
+  },
+  "owner_clarifications": [
+    "affinity depends on the thread count, never a single core for the two and four thread tests",
+    "the paired ratio median must not be confused with the ratio of global medians",
+    "percentiles from small batches are diagnostic, not robust tail estimates",
+    "individual call times are retained in full",
+    "historical compatibility is mandatory"
+  ],
+  "implementation": {
+    "paired_ratio_interval": "added to the main harness config; bootstrap over the 36 paired ratios, informative only",
+    "affinity": "applied per configuration by thread count: one, two and four distinct cores; recorded in each config",
+    "benchmark_holdout_scope": "out of scope: it is the PRL-05 policy holdout with 24 seeds and its own protocol; the C08 independent holdout reuses the main harness"
+  }
+}

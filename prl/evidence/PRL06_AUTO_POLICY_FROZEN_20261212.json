@@ -1,0 +1,11 @@
+{
+  "schema": "prl06-frozen-policy-v1",
+  "record_id": "PRL06-AUTO-POLICY-FROZEN-2026-12-12",
+  "date": "2026-12-12",
+  "purpose": "freeze one policy so the release and candidate J are compared against the same reference in every configuration, which is the only way to attribute a difference to the product",
+  "source": "auto-policy.csv written by the amended release campaign, run 49009947726",
+  "file": "prl/evidence/PRL06_AUTO_POLICY_FROZEN_20261212.csv",
+  "sha256": "637a6a3d0615a249ea241312dc3285fc7f11fe52480a2639c2a41b14ff701128",
+  "rows": 12,
+  "usage": "calibrate.py --policy <this file>; the calibration still records the measured medians as evidence"
+}

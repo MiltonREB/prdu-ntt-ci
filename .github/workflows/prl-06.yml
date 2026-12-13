@@ -118,7 +118,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python sdk/python/scripts/calibrate.py --source ntt-source --native sdk/python/prdu_ntt/_native --out prl06-results/calibration 2>&1 | tee prl06-results/calibration.log
+          python sdk/python/scripts/calibrate.py --source ntt-source --native sdk/python/prdu_ntt/_native --out prl06-results/calibration --policy prl/evidence/PRL06_AUTO_POLICY_FROZEN_20261212.csv 2>&1 | tee prl06-results/calibration.log
       - name: Build audit-only FFTW comparator
         id: fftw_build
         if: always() && steps.calibration.outcome == 'success' && (runner.os != 'Windows' || steps.toolchain.outcome == 'success')
