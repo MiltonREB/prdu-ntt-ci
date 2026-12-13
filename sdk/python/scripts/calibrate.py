@@ -21,6 +21,19 @@ TRAINING_SEEDS = tuple(range(260010, 260018))
 ARMS = ("n093", "n0921", "n089", "n093_ws")
 
 
+def load_frozen_policy(path):
+    """Lee la política congelada como mapa (transformada, hilos) -> backend."""
+    if path is None:
+        return {}
+    mapa = {}
+    for line in Path(path).read_text(encoding="ascii").splitlines()[1:]:
+        if not line.strip():
+            continue
+        transform, threads, backend = line.split(",")
+        mapa[(int(transform), int(threads))] = backend
+    return mapa
+
+
 def append_jsonl(path, record):
     with path.open("a", encoding="utf-8", newline="\n") as stream:
         stream.write(json.dumps(record, sort_keys=True) + "\n")
@@ -51,8 +64,11 @@ def main():
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--native", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--policy", type=Path, default=None,
+                        help="política congelada; se usa tal cual en lugar de la elegida por medianas")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    frozen_policy = load_frozen_policy(args.policy)
     raw_path = args.out / "training.jsonl"
     output_paths = (
         raw_path,
@@ -225,6 +241,12 @@ def main():
         medians = {arm: median(durations[arm]) for arm in ARMS}
         selected = min(ARMS, key=lambda arm: (medians[arm], ARMS.index(arm)))
         transform = 1 << (2 * length - 2).bit_length()
+        seleccionado_por_medianas = selected
+        congelada = frozen_policy.get((transform, threads))
+        if congelada is not None:
+            # La referencia se fija con la política congelada para que las dos
+            # versiones compitan contra el mismo brazo en la misma configuración.
+            selected = congelada
         selections[(transform, threads)] = {
             "length": length,
             "transform_size": transform,
@@ -232,20 +254,38 @@ def main():
             "requested_caps": requested_caps,
             "router_outputs": router_details["router_outputs"],
             "selected": selected,
+            "selected_by_medians": seleccionado_por_medianas,
+            "frozen_policy_applied": congelada is not None,
             "training_median_ns": medians,
         }
 
     status = "PASS" if failures == 0 and selections else "FAIL"
     policy_path = native / "auto-policy.csv"
+    policy_source = {"frozen": False}
     if status == "PASS":
-        rows_out = ["transform_size,threads,backend"]
-        rows_out.extend(
-            f"{transform},{threads},{selection['selected']}"
-            for (transform, threads), selection in sorted(selections.items())
-        )
-        temporary = policy_path.with_name("auto-policy.csv.tmp")
-        temporary.write_text("\n".join(rows_out) + "\n", encoding="ascii")
-        os.replace(temporary, policy_path)
+        if args.policy is not None:
+            # Política congelada: las dos versiones compiten contra la misma
+            # referencia, que es la única forma de atribuir la diferencia al
+            # producto y no a la elección del día.
+            contenido = args.policy.read_bytes()
+            temporary = policy_path.with_name("auto-policy.csv.tmp")
+            temporary.write_bytes(contenido)
+            os.replace(temporary, policy_path)
+            policy_source = {
+                "frozen": True,
+                "path": str(args.policy),
+                "sha256": hashlib.sha256(contenido).hexdigest(),
+                "rows": len([line for line in contenido.decode("ascii").splitlines() if line]),
+            }
+        else:
+            rows_out = ["transform_size,threads,backend"]
+            rows_out.extend(
+                f"{transform},{threads},{selection['selected']}"
+                for (transform, threads), selection in sorted(selections.items())
+            )
+            temporary = policy_path.with_name("auto-policy.csv.tmp")
+            temporary.write_text("\n".join(rows_out) + "\n", encoding="ascii")
+            os.replace(temporary, policy_path)
         build_manifest = native / "build-manifest.json"
         manifest = json.loads(build_manifest.read_text(encoding="utf-8"))
         manifest["native_assets"] = {
