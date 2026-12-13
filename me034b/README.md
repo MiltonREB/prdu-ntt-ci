@@ -1,0 +1,3 @@
+# ME03.4B
+Run bash me034b/run.sh run1 with workflow dependencies. Without arguments the shorter local comparison omits external libraries.
+A retains the original case-sensitive check. B recognizes Intel regardless of ASCII case. CPU and MEM use the B router. The benchmark uses separate profiles with the same inputs and alternates A and B order. The primary measure is the paired sum of eight calls in session two. Report changed and unchanged storage separately. Quantify costs in CPU time, RSS and total time including plan creation. Only promote a speed improvement if the affected stratum shows consistent benefits. GitHub assigns the machines, so the affected stratum may be empty.
