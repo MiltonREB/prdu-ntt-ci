@@ -1,0 +1,83 @@
+#include <bits/stdc++.h>
+#include <omp.h>
+#include <sys/resource.h>
+#include "overlap_ntt.inc"
+
+using namespace std;
+using Clock=chrono::steady_clock;
+double us(Clock::time_point start){return chrono::duration<double,micro>(Clock::now()-start).count();}
+double cpu(){timespec ts;clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&ts);return 1e6*ts.tv_sec+ts.tv_nsec/1000.;}
+#define DECL(x) extern "C" {void* x##_create(size_t,int);void x##_drop(void*);void x##_allocate(void*);void x##_release(void*);int32_t* x##_run(void*,const int32_t*,const int32_t*,bool,size_t);}
+DECL(ten)
+DECL(full)
+struct Engine{
+ int kind=0;void* ptr=nullptr;bool ready=false;
+ Engine()=default;Engine(const Engine&)=delete;
+ void clear(){if(ptr)(kind==10?ten_drop:full_drop)(ptr);ptr=nullptr;ready=false;}
+ ~Engine(){clear();}
+};
+int main(int argc,char**argv){
+ assert(argc==8);size_t n=stoul(argv[1]),l=stoul(argv[2]);int op=stoi(argv[3]);unsigned seed=stoul(argv[4]);
+ assert(l>n/4&&l<=n/2&&100*l<P/2&&(op==1||op==2));
+ omp_set_dynamic(0);
+ string arm=argv[5];int kind=stoi(argv[6]),slot=stoi(argv[7]);
+ bool ref=arm=="ref";
+ assert(ref||arm=="R"||arm=="F");
+ assert(kind==12||kind==14||kind==10);
+ fstream file("answers.bin",ios::binary|(ref?ios::out:ios::in));
+ assert(file);
+ vector<int32_t>u(l),v(l),out(2*l-1),oracle(n);
+ vector<uint32_t>a(ref?n:0),b(ref?n:0);
+ unsigned input=0;
+ auto generate=[&](int batch,int rep){
+  input=seed+n+op*10000+batch*1000+rep*10;mt19937 gen(input);
+  for(auto& x:u)x=int(gen()%21)-10;
+  for(auto& x:v)x=int(gen()%21)-10;
+  if(!ref){assert(file.read((char*)oracle.data(),4*n));return;}
+  fill(a.begin(),a.end(),0);fill(b.begin(),b.end(),0);
+  for(size_t j=0;j<l;j++){
+   int x=u[op==1?j:l-1-j],y=v[j];a[j]=x<0?x+P:x;b[j]=y<0?y+P:y;
+  }
+  transform(a,false);transform(b,false);for(size_t j=0;j<n;j++)a[j]=mul(a[j],b[j]);
+  transform(a,true);
+  for(size_t j=0;j<n;j++)oracle[j]=a[j]>P/2?int(a[j])-int(P):int(a[j]);
+  assert(file.write((char*)oracle.data(),4*n));
+  for(size_t k:{size_t(0),l/3,l-1,l,2*l-2,2*l-1}){
+   int64_t sum=0;for(size_t j=0;j<l;j++)if(k>=j&&k-j<l)sum+=u[op==1?j:l-1-j]*v[k-j];
+   assert(sum==oracle[k]);
+  }
+ };
+ Engine state;
+ auto call=[&](Engine& w,int kind,string arm,int batch,int rep,int order){
+  double cpu0=cpu();auto start=Clock::now();
+  bool make=!w.ptr,alloc=!w.ready;
+  if(make){w.kind=kind;w.ptr=(kind==10?ten_create:full_create)(n,kind);}
+  assert(w.kind==kind);
+  auto t1=Clock::now();
+  if(alloc){(kind==10?ten_allocate:full_allocate)(w.ptr);w.ready=true;}
+  auto t2=Clock::now();
+  auto result=(kind==10?ten_run:full_run)(w.ptr,u.data(),v.data(),op==2,l);
+  auto t3=Clock::now();
+  memcpy(out.data(),result,out.size()*sizeof(int32_t));
+  double wall=us(start),c=cpu()-cpu0;
+  size_t errors=0;
+  for(size_t i=0;i<out.size();i++)errors+=out[i]!=oracle[i];
+  for(size_t i=out.size();i<n;i++)errors+=result[i]!=0;
+  assert(!errors);
+  auto release=Clock::now();
+  if((batch==0&&rep==1&&arm=="R")||(rep==7&&arm=="R"))w.clear();
+
+  double cleanup=us(release);
+  auto diff=[](auto x,auto y){return chrono::duration<double,micro>(x-y).count();};
+  cout<<n<<','<<op<<','<<batch<<','<<rep<<','<<order<<','<<arm<<','<<kind<<','<<input<<','<<make<<','<<alloc<<','<<diff(t1,start)<<','<<diff(t2,t1)<<','<<diff(t3,t2)<<','<<wall-diff(t3,start)<<','<<wall<<','<<c<<','<<cleanup<<','<<n<<','<<errors<<'\n';
+  return wall;
+ };
+ cout<<fixed<<setprecision(4);
+ for(int batch=0;batch<=3;batch++)for(int i=0;i<(batch?8:2);i++){
+  generate(batch,i);
+  if(!ref)call(state,kind,arm,batch,i,slot);
+ }
+ if(ref){file.close();assert(file);return 0;}
+ rusage r;assert(getrusage(RUSAGE_SELF,&r)==0);
+ cerr<<"RSS "<<n<<" "<<op<<" "<<kind<<" "<<slot<<" "<<arm<<" "<<r.ru_maxrss<<endl;
+}
