@@ -36,7 +36,7 @@ cp "$src/external.cpp" "$src/scipy_row.py" .
 python3 "$src/../me034a/adapt.py"
 dir="$src/../me034f"
 flags=(-std=c++17 -O3 -mavx2 -fopenmp -I. -Ideps)
-sed 's/t(kind==2?2:4)/t(kind==1?1:4)/;s/else if(w.t==2)/else if(w.t==1)/;s/corr,2,l/corr,1,l/' "$dir/worker.cpp" >one.cpp
+sed 's/t(kind==2?2:4)/t(kind==1?1:4)/;s/else if(w.t==2)/else if(w.t==1)/;s/corr,2,l/corr,1,l/;s/linear_k<true>/linear_k<false>/' "$dir/worker.cpp" >one.cpp
 g++ "${flags[@]}" -shared -fPIC -Wl,-Bsymbolic one.cpp -o full.so
 cp "$src/../me033z/recover.hpp" deps/
 python3 "$src/../me033z/adapt.py"
@@ -61,6 +61,10 @@ for n in "${sizes[@]}";do
  arms=(J I C A B D)
  for slot in 0 1 2 3 4 5;do
   m=${arms[$(((id+slot)%6))]}
+  case "$m" in
+   C|A|D) export OMP_NUM_THREADS=1 OMP_THREAD_LIMIT=1;;
+   *) export OMP_NUM_THREADS=4 OMP_THREAD_LIMIT=4;;
+  esac
   if [[ $m == B || $m == D ]];then
    if ((id==0));then continue;fi
    t=1
@@ -71,6 +75,7 @@ for n in "${sizes[@]}";do
   fi
  done
 done
+awk -F, 'NR>1 && ($6=="A" || $6=="C" || $6=="D"){w[$6]+=$15;c[$6]+=$16} END{for(m in w){print m,c[m]/w[m];if(c[m]>1.02*w[m])exit 1}}' "$out/metrics.csv"
 cat "$out/rss.txt"
 gzip -nc "$out/metrics.csv" | base64 -w 160 | sed 's/^/JCSV /'
 sha256sum "$out/metrics.csv"
