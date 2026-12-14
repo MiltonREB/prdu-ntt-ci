@@ -1,7 +1,7 @@
-name: ME033J external comparison
+﻿name: ME033J external comparison
 on:
   push:
-    branches: [ci/me033j-linux]
+    branches: [ci/me033j-linux, port/1.1.0-me033j]
 permissions:
   contents: read
 jobs:
@@ -65,3 +65,4 @@ jobs:
           name: me033j-${{ matrix.replica }}
           path: reports33J/
           retention-days: 14
+
