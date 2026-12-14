@@ -1,0 +1,46 @@
+name: ME034J long sessions
+on:
+  push:
+    branches: [ci/me034j-linux]
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [run1, run2, run3, run4, run5, run6]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '4'
+      OMP_WAIT_POLICY: PASSIVE
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: atcoder/ac-library
+          ref: d8ca7f26686f6c78d15d13ca438ea866526e87fb
+          path: acl
+          persist-credentials: false
+      - name: Install FFTW
+        run: |
+          mkdir -p "$RUNNER_TEMP/ubuntu-sources"
+          for file in /etc/apt/sources.list.d/ubuntu*.sources /etc/apt/sources.list.d/ubuntu*.list; do
+            if [[ -f "$file" ]]; then cp "$file" "$RUNNER_TEMP/ubuntu-sources/"; fi
+          done
+          opts=(-o "Dir::Etc::sourceparts=$RUNNER_TEMP/ubuntu-sources" -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y libfftw3-dev
+      - name: Paired residency and output delivery
+        run: |
+          grep -qw avx2 /proc/cpuinfo
+          bash me034j/run.sh "${{ matrix.replica }}"
+          awk -F, 'NR>1 {errors+=$19; total+=$18} END {print NR-1,errors,total; exit (errors!=0 || NR!=1537)}' reports34J/metrics.csv
+      - uses: actions/upload-artifact@v6
+        with:
+          name: me034j-${{ matrix.replica }}
+          path: reports34J/
+          retention-days: 14
