@@ -57,6 +57,11 @@ PRDU_NTT_API int prdu_engine_create(
     size_t table_budget_bytes,
     prdu_engine** result);
 
+/* Elegibilidad conservadora de hilos para esta máquina y este proceso.
+ * Devuelve entre 1 y requested; usa la misma lógica que thread_router, ahora
+ * dentro de la biblioteca para no crear un proceso en cada arranque. */
+PRDU_NTT_API int prdu_engine_eligible_threads(int requested_threads);
+
 PRDU_NTT_API int prdu_engine_correlate(
     prdu_engine* engine,
     const uint8_t* bits,
