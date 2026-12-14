@@ -1,7 +1,7 @@
-name: ME034I direct policy
+﻿name: ME034I direct policy
 on:
   push:
-    branches: [ci/me034i-linux]
+    branches: [ci/me034i-linux, port/1.1.0-me034i]
 permissions:
   contents: read
 jobs:
@@ -66,3 +66,4 @@ jobs:
           name: me034i-${{ matrix.replica }}
           path: reports34I/
           retention-days: 14
+

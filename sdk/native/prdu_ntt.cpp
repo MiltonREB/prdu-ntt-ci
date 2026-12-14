@@ -1,5 +1,6 @@
 #define PRDU_NTT_BUILD
 #include "include/prdu_ntt.h"
+#include "include/thread_router.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -72,6 +73,21 @@ struct NativeApi {
     NativeApi& operator=(const NativeApi&) = delete;
     ~NativeApi() { close_library(library); }
 
+    // Deja la instancia limpia: se usa cuando el enlace de símbolos falla, para
+    // que un reintento no encuentre una API a medio inicializar.
+    void reset() {
+        close_library(library);
+        library = nullptr;
+        create = nullptr;
+        create_threads = nullptr;
+        destroy = nullptr;
+        execute = nullptr;
+        workspace_create = nullptr;
+        workspace_destroy = nullptr;
+        workspace_execute = nullptr;
+        simd_available = nullptr;
+    }
+
     template <typename Function>
     bool bind(Function& target, const char* name) {
         target = reinterpret_cast<Function>(find_symbol(library, name));
@@ -84,15 +100,31 @@ struct NativeApi {
         const auto path = directory / (std::string(native_prefix) + stem + native_suffix);
         library = open_library(path);
         if (!library) return false;
+        // Si algo falla, la instancia no puede quedar a medio inicializar.
         if (threaded_create) {
-            if (!bind(create_threads, create_name)) return false;
+            if (!bind(create_threads, create_name)) {
+                reset();
+                return false;
+            }
         } else if (!bind(create, create_name)) {
+            reset();
             return false;
         }
-        return bind(destroy, destroy_name) && bind(execute, execute_name)
-            && bind(simd_available, simd_name);
+        if (!(bind(destroy, destroy_name) && bind(execute, execute_name)
+              && bind(simd_available, simd_name))) {
+            reset();
+            return false;
+        }
+        return true;
     }
 };
+
+static bool native_library_present(const std::filesystem::path& directory,
+    const char* stem) {
+    const auto path = directory / (std::string(native_prefix) + stem + native_suffix);
+    std::error_code error;
+    return std::filesystem::is_regular_file(path, error);
+}
 
 enum class Backend : uint8_t { n089, n0921, n093, n093_ws };
 
@@ -127,6 +159,7 @@ struct prdu_engine {
     std::mutex mutex;
     std::unordered_map<size_t, CachedPlan> plans;
     std::unordered_map<uint64_t, Backend> auto_policy;
+    std::filesystem::path directory;
     std::list<size_t> lru;
 };
 
@@ -212,7 +245,32 @@ static bool valid_binary_input(const uint8_t* bits, size_t length) {
     return invalid_symbols == 0 && ones == length / 2;
 }
 
+static bool ensure_backend(prdu_engine* engine, Backend backend) {
+    NativeApi& api = backend_api(engine, backend);
+    if (api.library != nullptr) return true;
+    const auto& directory = engine->directory;
+    switch (backend) {
+        case Backend::n089:
+            return api.load(directory, "n089", "n089_plan_create", false,
+                "n089_plan_destroy", "n089_execute", "n089_simd_available");
+        case Backend::n0921:
+            return api.load(directory, "n0921", "n0921_plan_create_threads", true,
+                "n0921_plan_destroy", "n0921_execute", "n0921_simd_available");
+        case Backend::n093:
+            return api.load(directory, "n093", "n093_plan_create_threads", true,
+                "n093_plan_destroy", "n093_execute", "n093_simd_available");
+        case Backend::n093_ws:
+            return api.load(directory, "n093_workspace", "n093_plan_create_threads", true,
+                "n093_plan_destroy", "n093_execute", "n093_simd_available")
+                && api.bind(api.workspace_create, "n093_workspace_create")
+                && api.bind(api.workspace_destroy, "n093_workspace_destroy")
+                && api.bind(api.workspace_execute, "n093_execute_ws");
+    }
+    return false;
+}
+
 static void* create_plan(prdu_engine* engine, Backend backend, size_t length) {
+    if (!ensure_backend(engine, backend)) return nullptr;
     NativeApi& api = backend_api(engine, backend);
     if (backend == Backend::n089) return api.create(static_cast<int>(length));
     return api.create_threads(static_cast<int>(length), engine->threads);
@@ -220,6 +278,7 @@ static void* create_plan(prdu_engine* engine, Backend backend, size_t length) {
 
 static int execute_plan(prdu_engine* engine, Backend backend, const void* plan,
     void* workspace, const uint8_t* bits, int length, uint32_t* output) {
+    if (!ensure_backend(engine, backend)) return PRDU_NATIVE_ERROR;
     NativeApi& api = backend_api(engine, backend);
     if (backend == Backend::n093_ws) {
         return api.workspace_execute(
@@ -230,6 +289,7 @@ static int execute_plan(prdu_engine* engine, Backend backend, const void* plan,
 
 static int execute_single(prdu_engine* engine, const uint8_t* bits, int length,
     uint32_t* output, int* native_status) {
+    if (!ensure_backend(engine, Backend::n0921)) return PRDU_NATIVE_ERROR;
     void* plan = engine->fast.create_threads(length, engine->threads);
     if (!plan) return PRDU_OUT_OF_MEMORY;
     const int result = engine->fast.execute(plan, bits, length, output, engine->threads);
@@ -244,26 +304,23 @@ static bool load_apis(prdu_engine* engine, const std::filesystem::path& director
         (directory / "libgomp.so.1").c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
     if (!engine->openmp_runtime) return false;
 #endif
-    if (!(engine->small.load(directory, "n089", "n089_plan_create", false,
-               "n089_plan_destroy", "n089_execute", "n089_simd_available")
-        && engine->fast.load(directory, "n0921", "n0921_plan_create_threads", true,
-               "n0921_plan_destroy", "n0921_execute", "n0921_simd_available")
-        && engine->resident.load(directory, "n093", "n093_plan_create_threads", true,
-               "n093_plan_destroy", "n093_execute", "n093_simd_available")
-        && engine->workspace_api.load(directory, "n093_workspace",
-               "n093_plan_create_threads", true, "n093_plan_destroy",
-               "n093_execute", "n093_simd_available"))) {
-        return false;
-    }
-    return engine->workspace_api.bind(
-            engine->workspace_api.workspace_create, "n093_workspace_create")
-        && engine->workspace_api.bind(
-            engine->workspace_api.workspace_destroy, "n093_workspace_destroy")
-        && engine->workspace_api.bind(
-            engine->workspace_api.workspace_execute, "n093_execute_ws");
+    // No se abre ninguna biblioteca aquí. Se comprueba que existan, que es lo que
+    // decide si el motor se puede crear, y cada backend se abre la primera vez que
+    // se usa: la carga de las cinco bibliotecas pesaba en el arranque medido por C13.
+    return native_library_present(directory, "n089")
+        && native_library_present(directory, "n0921")
+        && native_library_present(directory, "n093")
+        && native_library_present(directory, "n093_workspace");
 }
 
 extern "C" {
+
+int prdu_engine_eligible_threads(int requested_threads) {
+    if (requested_threads < 1) return PRDU_INVALID_ARGUMENT;
+    if (requested_threads > 4) requested_threads = 4;
+    const Resources recursos = detect(static_cast<unsigned>(requested_threads));
+    return static_cast<int>(recursos.eligible);
+}
 
 int prdu_engine_create(const char* native_directory, int requested_threads,
     int eligible_threads, size_t table_budget_bytes, prdu_engine** result) {
@@ -278,6 +335,7 @@ int prdu_engine_create(const char* native_directory, int requested_threads,
         engine->table_budget = table_budget_bytes;
         const auto directory = std::filesystem::absolute(
             std::filesystem::u8path(native_directory));
+        engine->directory = directory;
         if (!load_apis(engine.get(), directory))
             return PRDU_NATIVE_ERROR;
         if (!load_policy(engine.get(), directory)) return PRDU_INVALID_INPUT;
@@ -330,6 +388,7 @@ int prdu_engine_correlate(prdu_engine* engine, const uint8_t* bits,
             return result;
         }
 
+        if (!ensure_backend(engine, backend)) return PRDU_NATIVE_ERROR;
         NativeApi& selected_api = backend_api(engine, backend);
         const size_t bytes = table_bytes(transform, selected_api.simd_available());
         const size_t scratch_bytes = backend == Backend::n093_ws
